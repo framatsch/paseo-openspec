@@ -1,0 +1,12 @@
+node_modules/
+*.tgz
+.DS_Store
+.env*
+coverage/
+
+# local working files
+CLAUDE.md
+TODO.md
+PUBLISHING.md
+.ocr/
+.claude/

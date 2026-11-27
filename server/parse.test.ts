@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { checkCoverage, parseSpec, parseTasks } from "./parse";
+import { proposalSummary, readChange, readSpec, scan } from "./scan";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const workspace = path.join(here, "__fixtures__");
+const fixture = (rel: string) => readFile(path.join(workspace, "openspec", rel), "utf8");
+
+test("main spec: title, purpose, requirements, scenarios, steps", async () => {
+  const doc = parseSpec(await fixture("specs/auth/spec.md"));
+  assert.equal(doc.title, "Authentication");
+  assert.equal(doc.purpose, "Users sign in with email and password.");
+  assert.deepEqual(doc.requirements.map((r) => r.name), ["Session Timeout", "Password Rules"]);
+  const timeout = doc.requirements[0];
+  assert.match(timeout.statement, /SHALL end a session/);
+  assert.equal(timeout.body, "Sessions are stored server-side.");
+  assert.equal(timeout.scenarios.length, 2);
+  assert.deepEqual(timeout.scenarios[0].steps.map((s) => s.keyword), ["GIVEN", "WHEN", "THEN", "AND"]);
+  assert.equal(doc.otherSections[0].heading, "Notes");
+});
+
+test("headings inside code fences are not structure", async () => {
+  const doc = parseSpec(await fixture("specs/auth/spec.md"));
+  assert.ok(!doc.requirements.some((r) => r.name.includes("not a real heading")));
+  assert.match(doc.requirements[0].scenarios[1].rest, /not a real heading/);
+});
+
+test("warnings flag missing scenario and missing MUST/SHALL", async () => {
+  const doc = parseSpec(await fixture("specs/auth/spec.md"));
+  assert.ok(doc.warnings.some((w) => w.includes('"Password Rules" has no scenario')));
+  assert.ok(doc.warnings.some((w) => w.includes('"Password Rules" has no MUST/SHALL')));
+});
+
+test("delta spec: operations and RENAMED notes", async () => {
+  const doc = parseSpec(await fixture("changes/add-sso/specs/auth/spec.md"));
+  assert.deepEqual(
+    doc.requirements.map((r) => [r.op, r.name]),
+    [
+      ["ADDED", "SSO Sign-in"],
+      ["MODIFIED", "Session Timeout"],
+      ["REMOVED", "Password Rules"],
+    ],
+  );
+  assert.equal(doc.deltaNotes.length, 1);
+  assert.equal(doc.deltaNotes[0].op, "RENAMED");
+  assert.match(doc.deltaNotes[0].body, /FROM:/);
+  assert.ok(!doc.warnings.some((w) => w.includes("Password Rules")), "REMOVED needs no scenario");
+});
+
+test("nothing is dropped (coverage)", async () => {
+  for (const rel of ["specs/auth/spec.md", "changes/add-sso/specs/auth/spec.md"]) {
+    assert.deepEqual(checkCoverage(parseSpec(await fixture(rel))), [], rel);
+  }
+});
+
+test("unrecognized document falls back with a warning", () => {
+  const doc = parseSpec("Just some text\n\n- a list");
+  assert.equal(doc.requirements.length, 0);
+  assert.ok(doc.warnings.some((w) => w.includes("No requirements recognized")));
+  assert.deepEqual(checkCoverage(doc), []);
+});
+
+test("tasks: sections and progress", async () => {
+  const tasks = parseTasks(await fixture("changes/add-sso/tasks.md"));
+  assert.equal(tasks.total, 3);
+  assert.equal(tasks.done, 1);
+  assert.deepEqual(tasks.sections.map((s) => s.title), ["1. Backend", "2. Frontend"]);
+});
+
+test("scan: specs, active and archived changes", async () => {
+  const result = await scan(workspace);
+  assert.ok(result.root);
+  assert.deepEqual(result.specs.map((s) => s.id), ["auth"]);
+  const active = result.changes.find((c) => c.id === "add-sso");
+  assert.deepEqual(active?.tasks, { done: 1, total: 3 });
+  assert.equal(active?.deltaCount, 1);
+  assert.deepEqual(active?.parts, ["proposal", "design", "specs", "tasks"]);
+  assert.deepEqual(active?.capabilities, ["auth"]);
+  assert.equal(active?.summary, "Enterprise customers need SSO.");
+  assert.equal(result.specs[0].purpose, "Users sign in with email and password.");
+  const archived = result.changes.find((c) => c.archived);
+  assert.equal(archived?.archivedOn, "2026-10-01");
+});
+
+test("proposalSummary: Why paragraph, headings skipped, CRLF, truncation", () => {
+  assert.equal(proposalSummary("# Title\r\n\r\n## Why\r\nLine one\r\nline two\r\n\r\n## What\r\nx"), "Line one line two");
+  assert.equal(proposalSummary("# Title\n\nFirst paragraph.\n\nSecond."), "First paragraph.");
+  assert.equal(proposalSummary("# Only heading\n"), null);
+  assert.equal(proposalSummary("## Why\n" + "a".repeat(500))?.length, 200);
+});
+
+test("readChange: artifact order and meta", async () => {
+  const change = await readChange(workspace, "add-sso", false);
+  assert.deepEqual(
+    change.artifacts.map((a) => a.path),
+    ["proposal.md", "design.md", "tasks.md", "specs/auth/spec.md"],
+  );
+  assert.match(change.meta ?? "", /spec-driven/);
+});
+
+test("path traversal is refused", async () => {
+  await assert.rejects(readSpec(workspace, "../changes"));
+  await assert.rejects(readChange(workspace, "..", true));
+  await assert.rejects(readChange(workspace, "archive", false));
+});
+
+test("workspace without openspec returns root null", async () => {
+  const result = await scan(here);
+  assert.equal(result.root, null);
+});
