@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-28
+
 ### Added
 
 - [docs] Add Paseo registry overview (`OVERVIEW.md`) and workspace UI screenshot (`assets/paseo-openspec.png`) declared in `paseo-plugin.json` `media`.
@@ -36,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.2.0...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/framatsch/paseo-openspec/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/framatsch/paseo-openspec/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/framatsch/paseo-openspec/releases/tag/v0.1.0
