@@ -2,5 +2,6 @@
   "id": "openspec-viewer",
   "name": "OpenSpec Viewer",
   "description": "Read-only browser for OpenSpec specs and changes in your workspaces",
+  "media": ["assets/paseo-openspec.png"],
   "requirements": { "paseo": ">=0.18.0" }
 }

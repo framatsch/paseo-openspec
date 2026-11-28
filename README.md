@@ -3,6 +3,8 @@
 Read-only browser for [OpenSpec](https://github.com/Fission-AI/OpenSpec) specs and changes,
 as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 
+![OpenSpec Viewer](assets/paseo-openspec.png)
+
 ## Features
 
 - Specs as outline: requirements, MUST/SHALL emphasis, foldable scenarios (GIVEN/WHEN/THEN)

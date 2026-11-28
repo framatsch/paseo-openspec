@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [docs] Add Paseo registry overview (`OVERVIEW.md`) and workspace UI screenshot (`assets/paseo-openspec.png`) declared in `paseo-plugin.json` `media`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added
