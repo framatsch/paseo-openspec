@@ -16,7 +16,7 @@ export function makeRoom(
   bodies: readonly Body[],
   pinned: string | null,
   padding = 8,
-  passes = 30,
+  passes = 60,
 ): Map<string, { x: number; y: number }> {
   const b = bodies.map((body) => ({ ...body }));
   const n = b.length;
@@ -55,4 +55,31 @@ export function makeRoom(
     if (!overlaps) break;
   }
   return new Map(b.map((body) => [body.id, { x: body.x, y: body.y }]));
+}
+
+/**
+ * Advances one drag frame from the current positions: non-pinned bodies gently relax toward
+ * their `home` positions before resolving collisions around the pinned (dragged) body.
+ * Keeping stateful positions across frames prevents neighbors from snapping/flipping across
+ * the dragged node when it crosses their original coordinates.
+ */
+export function stepRoom(
+  current: readonly Body[],
+  home: ReadonlyMap<string, { x: number; y: number }>,
+  pinned: string,
+  padding = 24,
+  relax = 0.2,
+  passes = 60,
+): Map<string, { x: number; y: number }> {
+  const relaxed = current.map((body) => {
+    if (body.id === pinned) return { ...body };
+    const target = home.get(body.id);
+    if (!target) return { ...body };
+    return {
+      ...body,
+      x: body.x + (target.x - body.x) * relax,
+      y: body.y + (target.y - body.y) * relax,
+    };
+  });
+  return makeRoom(relaxed, pinned, padding, passes);
 }

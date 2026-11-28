@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -112,4 +113,74 @@ test("path traversal is refused", async () => {
 test("workspace without openspec returns root null", async () => {
   const result = await scan(here);
   assert.equal(result.root, null);
+});
+
+test("spec file resolution handles <id>.md, spec.md priority, fallback, non-markdown skip, and <id>.md delta", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "paseo-openspec-scan-"));
+  try {
+    await mkdir(path.join(tmp, "openspec/specs/polygon-provider"), { recursive: true });
+    await writeFile(
+      path.join(tmp, "openspec/specs/polygon-provider/polygon-provider.md"),
+      "# Polygon Provider\n\n## Purpose\nReads quotes.\n\n## Requirements\n\n### Requirement: Quote Fetch\nThe provider SHALL fetch quotes.\n",
+    );
+
+    await mkdir(path.join(tmp, "openspec/specs/both"), { recursive: true });
+    await writeFile(path.join(tmp, "openspec/specs/both/spec.md"), "# Preferred\n\n## Requirements\n");
+    await writeFile(path.join(tmp, "openspec/specs/both/both.md"), "# Secondary\n\n## Requirements\n");
+
+    await mkdir(path.join(tmp, "openspec/specs/custom"), { recursive: true });
+    await writeFile(path.join(tmp, "openspec/specs/custom/readme.md"), "# Custom Fallback\n\n## Requirements\n");
+
+    await mkdir(path.join(tmp, "openspec/specs/assets-only"), { recursive: true });
+    await writeFile(path.join(tmp, "openspec/specs/assets-only/openapi.json"), "{}");
+
+    await mkdir(path.join(tmp, "openspec/changes/add-poly/specs/polygon-provider"), { recursive: true });
+    await writeFile(
+      path.join(tmp, "openspec/changes/add-poly/specs/polygon-provider/polygon-provider.md"),
+      "## ADDED Requirements\n\n### Requirement: New Field\nThe provider SHALL expose status.\n",
+    );
+
+    const result = await scan(tmp);
+    assert.deepEqual(
+      result.specs.map((s) => [s.id, s.title]),
+      [
+        ["both", "Preferred"],
+        ["custom", "Custom Fallback"],
+        ["polygon-provider", "Polygon Provider"],
+      ],
+    );
+
+    const poly = await readSpec(tmp, "polygon-provider");
+    assert.equal(poly.title, "Polygon Provider");
+    assert.equal(poly.requirements.length, 1);
+
+    await assert.rejects(readSpec(tmp, "assets-only"), /No spec markdown file/);
+
+    const change = await readChange(tmp, "add-poly", false);
+    assert.equal(change.artifacts.length, 1);
+    assert.equal(change.artifacts[0].kind, "delta-spec");
+    if (change.artifacts[0].kind === "delta-spec") {
+      assert.equal(change.artifacts[0].capability, "polygon-provider");
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("numbered requirement headings parse with scenarios and lossless coverage", async () => {
+  const raw = await readFile(path.join(workspace, "numbered-spec.md"), "utf8");
+  const doc = parseSpec(raw);
+  assert.deepEqual(
+    doc.requirements.map((r) => r.name),
+    ["Configuration", "Data Mapping"],
+  );
+  assert.equal(doc.requirements[0].scenarios.length, 1);
+  assert.deepEqual(
+    doc.requirements[0].scenarios[0].steps.map((s) => s.keyword),
+    ["WHEN", "THEN"],
+  );
+  assert.equal(doc.requirements[1].scenarios.length, 1);
+  assert.deepEqual(doc.warnings, []);
+  assert.equal(doc.otherSections[0].heading, "Technical Design");
+  assert.deepEqual(checkCoverage(doc), []);
 });

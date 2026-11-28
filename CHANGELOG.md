@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [client] Per-workspace `OpenSpec` tab (`locations: ["workspace"]`) with persisted tab state (`useTabState`), compact Explorer overview launcher (`openspec-explorer`) that opens clicked tiles, specs, or changes directly in the workspace tab, workspace-scoped Command Center item, and synchronized per-workspace header quick-open button.
+- [client] `"Reset layout"` action in the Graph view to restore dragged nodes to the initial layout.
+- [server] Support for numbered requirement headings (`### 1. ...`, `### 2.1) ...`, `### Requirement 1: ...`) in `parseSpec` and `<id>.md` / fallback `.md` spec resolution (including `<capability>.md` delta specs).
+- [ci] [docs] Generic multi-IDE agent harness (`AGENTS.md`, thin `CLAUDE.md` shim, `.agents/` canonical agents and skills symlinked for Claude Code and OpenCode), zero-dependency `tools/commit-helper.mjs` and `tools/release-helper.mjs` with unit tests, and `test:tools` + `audit:client` CI checks.
+
+### Changed
+
+- [client] [shared] Replaced the global multi-workspace sidebar screen and filter bar with per-workspace scanning/watching (`useWorkspaceOpenSpec`), container-width responsive layouts (`onLayout`), and stateful graph drag avoidance (`stepRoom`) with unified box+label collision radii so neighboring nodes smoothly glide aside without flipping across dragged nodes.
+
+### Fixed
+
+- [server] Resolved `ENOENT` errors when opening specs named `<id>.md` instead of `spec.md`, and skipped non-Markdown asset folders under `openspec/specs/` during workspace scans.
+
 ## [0.1.0] - 2026-11-27
 
 ### Added

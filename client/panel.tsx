@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { type PluginWorkspacePanelProps, useTabState } from "@getpaseo/plugin/client";
+import { TextInput } from "@getpaseo/plugin/client/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { z } from "zod";
+import { Browser, type ListView } from "./browser";
+import { WorkspaceWatch, type WorkspaceOpenSpecState, useWorkspaceOpenSpec } from "./data";
+import type { Selection } from "./detail";
+import { DetailPane } from "./detail-pane";
+import { Graph } from "./graph";
+import { type PanelView, publishPanelNav, subscribePanelNav } from "./nav";
+import { Overview } from "./overview";
+import { makeStyles, type Styles, type Theme } from "./styles";
+import { Timeline } from "./timeline";
+import { Validation } from "./validation";
+
+export const PANEL_ID = "openspec";
+export const EXPLORER_PANEL_ID = "openspec-explorer";
+
+const VIEWS: readonly { id: PanelView; label: string; icon: string }[] = [
+  { id: "overview", label: "Overview", icon: "LayoutDashboard" },
+  { id: "specs", label: "Specs", icon: "FileText" },
+  { id: "changes", label: "Changes", icon: "ListChecks" },
+  { id: "archive", label: "Archive", icon: "Archive" },
+  { id: "timeline", label: "Timeline", icon: "GanttChart" },
+  { id: "graph", label: "Graph", icon: "Network" },
+  { id: "validation", label: "Validation", icon: "ShieldCheck" },
+];
+const isListView = (v: PanelView): v is ListView => v === "specs" || v === "changes" || v === "archive";
+
+const viewSchema = z.enum(["overview", "specs", "changes", "archive", "timeline", "graph", "validation"]);
+const selectionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("spec"), cwd: z.string(), id: z.string() }),
+  z.object({ kind: z.literal("change"), cwd: z.string(), id: z.string(), archived: z.boolean() }),
+]);
+const tabStateSchema = z.object({
+  view: viewSchema,
+  selection: selectionSchema.nullable(),
+  source: z.boolean(),
+});
+type TabState = z.infer<typeof tabStateSchema>;
+const DEFAULT_TAB_STATE: TabState = { view: "overview", selection: null, source: false };
+
+const WIDE_MIN = 900;
+const LIST_WIDTH = 400;
+
+function ViewTabs({ view, onChange, theme, styles }: {
+  view: PanelView;
+  onChange: (view: PanelView) => void;
+  theme: Theme;
+  styles: Styles;
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }}>
+      <View style={[styles.row, { paddingHorizontal: 12, gap: 4 }]}>
+        {VIEWS.map((v) => {
+          const active = v.id === view;
+          return (
+            <Pressable
+              key={v.id}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => onChange(v.id)}
+              style={{
+                paddingVertical: 10,
+                paddingHorizontal: 12,
+                borderBottomWidth: 2,
+                borderBottomColor: active ? theme.colors.accent : "transparent",
+              }}
+            >
+              <Text
+                style={{
+                  color: active ? theme.colors.foreground : theme.colors.foregroundMuted,
+                  fontSize: 14,
+                  fontWeight: active ? "600" : "400",
+                }}
+              >
+                {v.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </ScrollView>
+  );
+}
+
+function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
+  cwd: string | null;
+  state: Exclude<WorkspaceOpenSpecState, { status: "ready" }>;
+  styles: Styles;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
+  return (
+    <View style={styles.root} onLayout={onLayout}>
+      {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
+      {state.status === "error" ? (
+        <View style={{ padding: 16 }}>
+          <View style={styles.card}>
+            <Text style={styles.warning}>Failed to scan openspec/ in {state.label}.</Text>
+            <Text style={styles.danger}>{String(state.error)}</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+          <Text style={styles.muted}>
+            {state.status === "loading"
+              ? "Scanning workspace…"
+              : "No openspec/ directory in this workspace."}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Compact Explorer dock view showing only the workspace Overview; clicks open the full Workspace tab. */
+export function OpenSpecExplorerPanel({
+  theme,
+  layout,
+  workspaceId,
+  onOpenWorkspaceTab,
+}: PluginWorkspacePanelProps & { onOpenWorkspaceTab: (workspaceId: string) => void }) {
+  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+  const { cwd, state } = useWorkspaceOpenSpec(workspaceId);
+  const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
+
+  const openTarget = useCallback(
+    (target: { view: PanelView; selection: Selection | null }) => {
+      publishPanelNav(workspaceId, target);
+      onOpenWorkspaceTab(workspaceId);
+    },
+    [onOpenWorkspaceTab, workspaceId],
+  );
+
+  if (state.status !== "ready") {
+    return <WorkspaceStatusView cwd={cwd} state={state} styles={styles} />;
+  }
+
+  return (
+    <View style={styles.root}>
+      {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
+      <View
+        style={[
+          styles.row,
+          { justifyContent: "space-between", paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4 },
+        ]}
+      >
+        <Text style={styles.heading}>OpenSpec</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open OpenSpec in workspace tab"
+          onPress={() => openTarget({ view: "overview", selection: null })}
+          style={styles.chip(false)}
+        >
+          <Text style={styles.chipText(false)}>Open in tab ›</Text>
+        </Pressable>
+      </View>
+      <Overview
+        entries={entries}
+        loading={false}
+        theme={theme}
+        styles={styles}
+        onSelect={(selection) =>
+          openTarget({
+            view: selection.kind === "spec" ? "specs" : selection.archived ? "archive" : "changes",
+            selection,
+          })
+        }
+        onOpenView={(view) => openTarget({ view, selection: null })}
+      />
+    </View>
+  );
+}
+
+/** Full per-workspace OpenSpec browser hosted in the workspace tab bar. */
+export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspacePanelProps) {
+  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+  const { width: windowWidth } = useWindowDimensions();
+  const [panelWidth, setPanelWidth] = useState<number | null>(null);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.width);
+    if (next > 0) {
+      setPanelWidth((prev) => (prev === next ? prev : next));
+    }
+  }, []);
+  const wide = !layout.compact && (panelWidth ?? windowWidth) >= WIDE_MIN;
+
+  const [tabState, setTabState] = useTabState(tab, tabStateSchema, DEFAULT_TAB_STATE);
+  const tabStateRef = useRef(tabState);
+  tabStateRef.current = tabState;
+
+  useEffect(
+    () =>
+      subscribePanelNav(workspaceId, (target) => {
+        setTabState({ ...tabStateRef.current, view: target.view, selection: target.selection });
+      }),
+    [workspaceId, setTabState],
+  );
+
+  const [query, setQuery] = useState("");
+  const { cwd, state } = useWorkspaceOpenSpec(workspaceId);
+  const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
+
+  const view = tabState.view;
+  const selection =
+    state.status === "ready" && tabState.selection && tabState.selection.cwd === state.data.cwd
+      ? tabState.selection
+      : null;
+
+  const select = useCallback(
+    (next: Selection) => {
+      const nextView: PanelView = next.kind === "spec" ? "specs" : next.archived ? "archive" : "changes";
+      setTabState({ ...tabState, view: nextView, selection: next });
+    },
+    [setTabState, tabState],
+  );
+
+  const openView = useCallback(
+    (next: PanelView) => {
+      setTabState({ ...tabState, view: next, selection: null });
+    },
+    [setTabState, tabState],
+  );
+
+  const toggleSource = useCallback(() => {
+    setTabState({ ...tabState, source: !tabState.source });
+  }, [setTabState, tabState]);
+
+  const clearSelection = useCallback(() => {
+    setTabState({ ...tabState, selection: null });
+  }, [setTabState, tabState]);
+
+  if (state.status !== "ready") {
+    return <WorkspaceStatusView cwd={cwd} state={state} styles={styles} onLayout={handleLayout} />;
+  }
+
+  const searchBar = isListView(view) ? (
+    <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4 }}>
+      <TextInput
+        value={query}
+        onChangeText={setQuery}
+        placeholder={"Search " + view + "…"}
+        placeholderTextColor={theme.colors.foregroundMuted}
+        accessibilityLabel={"Search " + view}
+        style={styles.input}
+      />
+    </View>
+  ) : null;
+
+  const detail = selection ? (
+    <DetailPane
+      key={`${selection.kind}:${selection.cwd}:${selection.id}`}
+      selection={selection}
+      onOpen={select}
+      workspaces={entries}
+      source={tabState.source}
+      onToggleSource={toggleSource}
+      onBack={wide ? null : clearSelection}
+      theme={theme}
+      styles={styles}
+    />
+  ) : (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <Text style={styles.muted}>Select a {view === "specs" ? "spec" : "change"} to read it.</Text>
+    </View>
+  );
+
+  const list = isListView(view) ? (
+    <Browser
+      view={view}
+      entries={entries}
+      query={query}
+      selection={selection}
+      onSelect={select}
+      theme={theme}
+      styles={styles}
+    />
+  ) : null;
+
+  let content;
+  if (view === "overview") {
+    content = (
+      <Overview
+        entries={entries}
+        loading={false}
+        theme={theme}
+        styles={styles}
+        onSelect={select}
+        onOpenView={openView}
+      />
+    );
+  } else if (view === "timeline") {
+    content = <Timeline entries={entries} theme={theme} styles={styles} onSelect={select} />;
+  } else if (view === "graph") {
+    content = <Graph entries={entries} theme={theme} styles={styles} onSelect={select} />;
+  } else if (view === "validation") {
+    content = <Validation entries={entries} styles={styles} />;
+  } else if (wide) {
+    content = (
+      <View style={{ flex: 1, flexDirection: "row" }}>
+        <View style={[{ width: LIST_WIDTH }, styles.divider]}>{list}</View>
+        <View style={{ flex: 1 }}>{detail}</View>
+      </View>
+    );
+  } else {
+    content = selection ? detail : list;
+  }
+
+  // On a narrow layout the toolbar steps aside while an item is open.
+  const showToolbar = !(selection && !wide && isListView(view));
+
+  return (
+    <View style={styles.root} onLayout={handleLayout}>
+      {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
+      {showToolbar ? <ViewTabs view={view} onChange={openView} theme={theme} styles={styles} /> : null}
+      {showToolbar ? searchBar : null}
+      <View style={{ flex: 1 }}>{content}</View>
+    </View>
+  );
+}

@@ -8,7 +8,7 @@ as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 - Specs as outline: requirements, MUST/SHALL emphasis, foldable scenarios (GIVEN/WHEN/THEN)
 - Changes with one tab per artifact (proposal, design, specs, tasks), delta badges and task progress
 - Overview, Timeline and a zoomable dependency Graph of changes and specs
-- Search and filters by project, workspace and label
+- Search across specs, active changes and archive
 - Raw Markdown source toggle, live refresh on file changes
 - Optional validation via `openspec validate --all --json` if the CLI is on the daemon host
 
@@ -25,7 +25,7 @@ paseo plugin ls
 ```
 
 Pin a release with `--ref <tag>`. Update with `paseo plugin update openspec-viewer`.
-Open it from the sidebar entry "OpenSpec" or via Ctrl+K / ⌘K.
+Open it inside any workspace via the `+` tab menu, the Explorer dock, the workspace header button, or `Ctrl+K` / `⌘K`.
 
 ## Development
 

@@ -90,7 +90,7 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
       <View style={[styles.row, { flexWrap: "wrap", alignItems: "stretch" }]}>
         <Tile value={String(specs.length)} label="Specs" onPress={() => onOpenView("specs")} styles={styles} />
         <Tile value={String(active.length)} label="Active changes" onPress={() => onOpenView("changes")} styles={styles} />
-        <Tile value={total > 0 ? `${Math.round((done / total) * 100)}%` : "–"} label={`Tasks ${done}/${total}`} styles={styles} />
+        <Tile value={total > 0 ? `${Math.round((done / total) * 100)}%` : "–"} label={`Tasks ${done}/${total}`} onPress={() => onOpenView("changes")} styles={styles} />
         <Tile
           value={String(warnings.length)}
           label="Specs with warnings"

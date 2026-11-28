@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type WorkspaceRef, useRpc, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
+import { useRpc, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useMemo } from "react";
 import type { ScanResult } from "../shared/model";
 import { scanRpc, watchSubscription } from "../shared/rpc";
 
@@ -16,21 +16,11 @@ export interface WorkspaceData {
   scan: ScanResult;
 }
 
-/** A workspace that was scanned but has no readable openspec directory. */
-export interface WorkspaceStub {
-  none: true;
-  key: string;
-  label: string;
-  projectId: string;
-  projectName: string;
-  labels: readonly string[];
-  reason: "missing" | "error";
-}
-
-/** Absent from the screen's map: still loading. */
-export type Entry = WorkspaceData | WorkspaceStub;
-export const isData = (e: Entry): e is WorkspaceData => !("none" in e);
-export type Report = (key: string, entry: Entry | null) => void;
+export type WorkspaceOpenSpecState =
+  | { status: "loading" }
+  | { status: "missing"; label: string }
+  | { status: "error"; label: string; error: unknown }
+  | { status: "ready"; data: WorkspaceData };
 
 const pick = (w: {
   directory: string;
@@ -48,7 +38,8 @@ const pick = (w: {
   labels: w.labels.join("\n"),
 });
 
-function Watch({ cwd }: { cwd: string }) {
+/** Keeps OpenSpec queries for `cwd` fresh while the panel is open. Renders nothing. */
+export function WorkspaceWatch({ cwd }: { cwd: string }) {
   const queryClient = useQueryClient();
   useSubscription(watchSubscription, { cwd }, () => {
     void queryClient.invalidateQueries({ queryKey: ["openspec"], predicate: (q) => q.queryKey.includes(cwd) });
@@ -56,9 +47,12 @@ function Watch({ cwd }: { cwd: string }) {
   return null;
 }
 
-/** Scans one workspace, keeps the scan live and reports it upwards. Renders nothing. */
-export function WorkspaceLoader({ reference, report }: { reference: WorkspaceRef; report: Report }) {
-  const workspace = useWorkspace(reference, pick);
+/** Scans and resolves OpenSpec state for a single Paseo workspace. */
+export function useWorkspaceOpenSpec(workspaceId: string): {
+  cwd: string | null;
+  state: WorkspaceOpenSpecState;
+} {
+  const workspace = useWorkspace(workspaceId, pick);
   const scan = useRpc(scanRpc);
   const cwd = workspace?.directory ?? null;
   const query = useQuery({
@@ -67,25 +61,41 @@ export function WorkspaceLoader({ reference, report }: { reference: WorkspaceRef
     enabled: cwd !== null,
   });
 
-  const key = reference.key;
-  const data = query.data;
-  const failed = query.isError;
   const label = workspace?.label;
   const projectId = workspace?.projectId;
   const projectName = workspace?.projectName;
   const labels = workspace?.labels;
+  const data = query.data;
+  const isPending = query.isPending;
+  const isError = query.isError;
+  const error = query.error;
 
-  useEffect(() => {
-    if (cwd === null || label === undefined || projectId === undefined || projectName === undefined) return;
-    const labelList = labels ? labels.split("\n").filter(Boolean) : [];
-    const stub = { none: true as const, key, label, projectId, projectName, labels: labelList };
-    if (failed) return report(key, { ...stub, reason: "error" });
-    if (!data) return;
-    if (!data.root) return report(key, { ...stub, reason: "missing" });
-    report(key, { key, cwd, label, projectId, projectName, labels: labelList, scan: data });
-  }, [key, cwd, label, projectId, projectName, labels, data, failed, report]);
+  const state = useMemo<WorkspaceOpenSpecState>(() => {
+    if (cwd === null || label === undefined || projectId === undefined || projectName === undefined) {
+      return { status: "loading" };
+    }
+    if (isError) {
+      return { status: "error", label, error };
+    }
+    if (isPending || !data) {
+      return { status: "loading" };
+    }
+    if (!data.root) {
+      return { status: "missing", label };
+    }
+    return {
+      status: "ready",
+      data: {
+        key: workspaceId,
+        cwd,
+        label,
+        projectId,
+        projectName,
+        labels: labels ? labels.split("\n").filter(Boolean) : [],
+        scan: data,
+      },
+    };
+  }, [workspaceId, cwd, label, projectId, projectName, labels, data, isPending, isError, error]);
 
-  useEffect(() => () => report(key, null), [key, report]);
-
-  return cwd ? <Watch cwd={cwd} /> : null;
+  return { cwd, state };
 }

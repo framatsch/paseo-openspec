@@ -48,6 +48,7 @@ function heading(line: Line, level: number): string | null {
 const join = (lines: Line[]) => lines.map((l) => l.text).join("\n").trim();
 
 const DELTA_RE = /^(ADDED|MODIFIED|REMOVED|RENAMED)\s+Requirements$/i;
+const REQ_HEADING_RE = /^(?:Requirement(?:\s+\d+)?:\s*|\d+(?:\.\d+)*[.)]\s+)(.+)$/i;
 const STEP_RE = /^\s*[-*]\s+\*\*(GIVEN|WHEN|THEN|AND|BUT)\*\*:?\s*(.*)$/i;
 
 function parseScenario(name: string, lines: Line[]): Scenario {
@@ -137,10 +138,10 @@ export function parseSpec(raw: string): SpecDoc {
     let current: { name: string; lines: Line[] } | null = null;
     for (const line of section.lines) {
       const h3 = heading(line, 3);
-      const match = h3 ? /^Requirement:\s*(.*)$/i.exec(h3) : null;
+      const match = h3 ? REQ_HEADING_RE.exec(h3) : null;
       if (match) {
         if (current) requirements.push(parseRequirement(current.name, section.op, current.lines));
-        current = { name: match[1], lines: [] };
+        current = { name: match[1].trim(), lines: [] };
       } else if (current) current.lines.push(line);
       else lead.push(line);
     }

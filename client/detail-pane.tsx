@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import type { WorkspaceData } from "./data";
 import { ChangeDetail, type Selection, SpecDetail } from "./detail";
 import { type DetailApi, DetailContext, type OutlineItem, OutlineList } from "./detail-context";
@@ -26,8 +26,15 @@ const byKey = new Intl.Collator(undefined, { numeric: true });
 
 /** Render with a `key` derived from the selection so per-item state resets. */
 export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, workspaces, theme, styles }: Props) {
-  const { width } = useWindowDimensions();
-  const sideOutline = width >= SIDE_OUTLINE_MIN;
+  const { width: windowWidth } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.width);
+    if (next > 0) {
+      setContainerWidth((prev) => (prev === next ? prev : next));
+    }
+  }, []);
+  const sideOutline = (containerWidth ?? windowWidth) >= SIDE_OUTLINE_MIN;
 
   const boxRef = useRef<View>(null);
   const scrollRef = useRef<ScrollView>(null);
@@ -90,7 +97,7 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
 
   return (
     <DetailContext.Provider value={api}>
-      <View style={{ flex: 1, flexDirection: "row" }}>
+      <View style={{ flex: 1, flexDirection: "row" }} onLayout={handleLayout}>
         <View ref={boxRef} collapsable={false} style={{ flex: 1 }}>
           <ScrollView
             ref={scrollRef}

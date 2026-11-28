@@ -19,6 +19,23 @@ async function isDir(p: string): Promise<boolean> {
   return stat(p).then((s) => s.isDirectory(), () => false);
 }
 
+async function isFile(p: string): Promise<boolean> {
+  return stat(p).then((s) => s.isFile(), () => false);
+}
+
+async function resolveSpecFile(dir: string, id: string): Promise<string | null> {
+  const preferred = [path.join(dir, "spec.md"), path.join(dir, `${id}.md`)];
+  for (const candidate of preferred) {
+    if (await isFile(candidate)) return candidate;
+  }
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  const markdowns = entries
+    .filter((e) => e.isFile() && !e.name.startsWith(".") && path.extname(e.name).toLowerCase() === ".md")
+    .map((e) => e.name)
+    .sort((a, b) => a.localeCompare(b));
+  return markdowns.length > 0 ? path.join(dir, markdowns[0]) : null;
+}
+
 async function subdirs(p: string): Promise<string[]> {
   const entries = await readdir(p, { withFileTypes: true }).catch(() => []);
   return entries
@@ -48,7 +65,10 @@ async function requireRoot(cwd: string): Promise<string> {
 
 export async function readSpec(cwd: string, id: string): Promise<SpecDoc> {
   const root = await requireRoot(cwd);
-  const raw = await readFile(path.join(child(path.join(root, "specs"), id), "spec.md"), "utf8");
+  const dir = child(path.join(root, "specs"), id);
+  const file = await resolveSpecFile(dir, id);
+  if (!file) throw new Error(`No spec markdown file found in openspec/specs/${id}`);
+  const raw = await readFile(file, "utf8");
   return parseSpec(raw);
 }
 
@@ -83,8 +103,10 @@ async function loadArtifact(dir: string, rel: string): Promise<Artifact | null> 
   const isMarkdown = ext === ".md";
   if (!isMarkdown && !DATA_LANG[ext]) return null;
   const raw = await readFile(path.join(dir, rel), "utf8");
-  const delta = /^specs\/(.+)\/spec\.md$/.exec(rel);
-  if (delta) return { kind: "delta-spec", path: rel, capability: delta[1], spec: parseSpec(raw) };
+  const delta = /^specs\/([^/]+)\/([^/]+)\.md$/.exec(rel);
+  if (delta && (delta[2] === "spec" || delta[2] === delta[1])) {
+    return { kind: "delta-spec", path: rel, capability: delta[1], spec: parseSpec(raw) };
+  }
   if (rel === "tasks.md") return { kind: "tasks", path: rel, tasks: parseTasks(raw) };
   if (isMarkdown) return { kind: "markdown", path: rel, raw };
   return { kind: "data", path: rel, language: DATA_LANG[ext], raw };
@@ -164,9 +186,12 @@ export async function scan(cwd: string): Promise<ScanResult> {
   const root = await findRoot(cwd);
   if (!root) return { root: null, specs: [], changes: [] };
 
+  const specsDir = path.join(root, "specs");
   const specs: SpecSummary[] = [];
-  for (const id of await subdirs(path.join(root, "specs"))) {
-    const doc = await readSpec(cwd, id).catch(() => null);
+  for (const id of await subdirs(specsDir)) {
+    const file = await resolveSpecFile(child(specsDir, id), id);
+    if (!file) continue;
+    const doc = await readFile(file, "utf8").then(parseSpec, () => null);
     specs.push({
       id,
       title: doc?.title ?? null,

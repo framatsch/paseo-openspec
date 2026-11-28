@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { makeRoom } from "../shared/collide";
+import { stepRoom } from "../shared/collide";
 import { forceLayout } from "../shared/force";
 import { type Graph as GraphData, buildGraph } from "../shared/graph";
 import { Tag, statusColor, statusOf } from "./chips";
@@ -13,6 +13,7 @@ import { ZoomCanvas } from "./zoom";
 const LABEL_W = 150;
 const LABEL_H = 16;
 const MARGIN = LABEL_W / 2;
+const COLLIDE_PADDING = 24;
 const CLICK_AFTER_DRAG_MS = 350;
 
 type NodeRef = { kind: "change"; id: string } | { kind: "spec"; id: string };
@@ -26,6 +27,7 @@ interface Placed {
   w: number;
   h: number;
   round: number;
+  radius: number;
 }
 
 interface Placement {
@@ -49,22 +51,30 @@ function place(graph: GraphData): Placement {
     ...graph.changes.map((c) => ({ kind: "change", id: c.id }) as NodeRef),
     ...graph.specs.map((s) => ({ kind: "spec", id: s.id }) as NodeRef),
   ];
-  // Collision radius leaves room for the label below the node.
-  const layout = forceLayout(
-    refs.map((ref) => ({ id: keyOf(ref), radius: size(ref) + LABEL_H })),
-    graph.edges.map(([c, s]) => [`change:${c}`, `spec:${s}`] as const),
-    { linkDistance: 60, padding: 24 },
-  );
-  const nodes = refs.map((ref) => {
-    const p = layout.positions.get(keyOf(ref)) ?? { x: 0, y: 0 };
+  const specs = refs.map((ref) => {
     const r = size(ref);
+    const w = ref.kind === "spec" ? r * 2 : r * 2.6;
+    const h = ref.kind === "spec" ? r * 2 : r * 1.8;
+    const round = ref.kind === "spec" ? r : 5;
+    // Unified collision radius for box + label, shared between forceLayout and drag avoidance.
+    const radius = Math.max(w / 2, h / 2) + LABEL_H;
+    return { ref, w, h, round, radius };
+  });
+  const layout = forceLayout(
+    specs.map((s) => ({ id: keyOf(s.ref), radius: s.radius })),
+    graph.edges.map(([c, s]) => [`change:${c}`, `spec:${s}`] as const),
+    { linkDistance: 60, padding: COLLIDE_PADDING },
+  );
+  const nodes = specs.map((s) => {
+    const p = layout.positions.get(keyOf(s.ref)) ?? { x: 0, y: 0 };
     return {
-      ref,
+      ref: s.ref,
       cx: p.x + MARGIN,
       cy: p.y + LABEL_H,
-      w: ref.kind === "spec" ? r * 2 : r * 2.6,
-      h: ref.kind === "spec" ? r * 2 : r * 1.8,
-      round: ref.kind === "spec" ? r : 5,
+      w: s.w,
+      h: s.h,
+      round: s.round,
+      radius: s.radius,
     };
   });
   return { nodes, width: layout.width + 2 * MARGIN, height: layout.height + 2 * LABEL_H };
@@ -109,6 +119,7 @@ function GraphCard({ ws, theme, styles, onSelect }: {
   // Highlighted node: set by hover (web/desktop), long press (touch) or the overlap list.
   const [focus, setFocus] = useState<NodeRef | null>(null);
   const [scale, setScale] = useState(1);
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const graph = useMemo(
     () =>
       buildGraph(ws.scan.changes, ws.scan.specs, { archived: true, untouchedSpecs: true, changesWithoutDeltas: true }),
@@ -133,8 +144,10 @@ function GraphCard({ ws, theme, styles, onSelect }: {
       return { c, s, x1: a?.cx ?? 0, y1: a?.cy ?? 0, x2: b?.cx ?? 0, y2: b?.cy ?? 0 };
     });
   }, [graph, nodes]);
-  /** Node positions when the current drag started: others make room relative to these. */
+  /** Home positions when the current drag started; neighbors gently relax back toward these. */
   const dragStart = useRef<Map<string, { x: number; y: number }> | null>(null);
+  /** Latest synchronous node positions across drag frames to prevent stale-closure jitter. */
+  const dragPos = useRef<Map<string, { x: number; y: number }> | null>(null);
   /**
    * When the last drag ended. On web the browser still fires a click after the mouse is released
    * on the dragged node; presses right after a drag are ignored. A timestamp instead of a flag, so
@@ -181,49 +194,60 @@ function GraphCard({ ws, theme, styles, onSelect }: {
       const labelTop = n.cy + n.h / 2;
       const inLabel = Math.abs(x - n.cx) <= LABEL_W / 2 && y >= labelTop && y <= labelTop + LABEL_H + 2;
       if (inBox || inLabel) {
-        dragStart.current = new Map(nodes.map((m) => [keyOf(m.ref), { x: m.cx, y: m.cy }]));
+        const snapshot = new Map(nodes.map((m) => [keyOf(m.ref), { x: m.cx, y: m.cy }]));
+        dragStart.current = snapshot;
+        dragPos.current = new Map(snapshot);
+        const key = keyOf(n.ref);
+        setDraggingKey(key);
         setFocus(n.ref);
-        return keyOf(n.ref);
+        return key;
       }
     }
     return null;
   };
   const drag = (key: string, dx: number, dy: number) => {
-    const start = dragStart.current;
-    const from = start?.get(key);
-    if (!start || !from) return;
-    // Collision circle around box + label.
-    const bodies = nodes.map((n) => {
+    const home = dragStart.current;
+    const cur = dragPos.current;
+    const from = home?.get(key);
+    if (!home || !cur || !from) return;
+    const bodies = placement.nodes.map((n) => {
       const k = keyOf(n.ref);
-      const p = k === key ? { x: from.x + dx, y: from.y + dy } : (start.get(k) ?? { x: n.cx, y: n.cy });
-      return { id: k, x: p.x, y: p.y, radius: Math.max(n.w / 2, n.h / 2 + LABEL_H / 2) + 4 };
+      const p = k === key ? { x: from.x + dx, y: from.y + dy } : (cur.get(k) ?? home.get(k) ?? { x: n.cx, y: n.cy });
+      return { id: k, x: p.x, y: p.y, radius: n.radius };
     });
-    setMoved(makeRoom(bodies, key, 10));
+    const next = stepRoom(bodies, home, key, COLLIDE_PADDING);
+    dragPos.current = next;
+    setMoved(next);
   };
   const drop = () => {
     dragStart.current = null;
+    dragPos.current = null;
+    setDraggingKey(null);
     lastDrop.current = Date.now();
   };
 
   const renderNode = (node: Placed) => {
     const { ref } = node;
-    const isFocus = !!focus && keyOf(focus) === keyOf(ref);
+    const key = keyOf(ref);
+    const isFocus = !!focus && keyOf(focus) === key;
+    const isDragged = draggingKey === key;
+    const highlighted = isFocus || isDragged;
     const change = ref.kind === "change" ? changeById.get(ref.id) : undefined;
     const spec = ref.kind === "spec" ? specById.get(ref.id) : undefined;
     const warn = (spec?.spec?.warningCount ?? 0) > 0;
     // Changes are filled by status; specs stay neutral discs.
     const fill = change ? statusColor(theme, statusOf(change)) : theme.colors.surface2;
-    const border = isFocus ? accent : change ? fill : warn ? theme.colors.statusWarning : theme.colors.foregroundMuted;
+    const border = highlighted ? accent : change ? fill : warn ? theme.colors.statusWarning : theme.colors.foregroundMuted;
     const handlers = {
       onPress: () => {
         if (Date.now() - lastDrop.current > CLICK_AFTER_DRAG_MS) open(ref);
       },
       onHoverIn: () => setFocus(ref),
-      onHoverOut: () => setFocus((f) => (f && keyOf(f) === keyOf(ref) ? null : f)),
+      onHoverOut: () => setFocus((f) => (f && keyOf(f) === key ? null : f)),
       onLongPress: () => setFocus(isFocus ? null : ref),
     };
     return (
-      <View key={keyOf(ref)} pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0 }}>
+      <View key={key} pointerEvents="box-none" style={{ position: "absolute", left: 0, top: 0, zIndex: isDragged ? 10 : 1 }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open ${ref.kind === "change" ? "change" : "spec"} ${ref.id}`}
@@ -235,7 +259,7 @@ function GraphCard({ ws, theme, styles, onSelect }: {
             width: node.w,
             height: node.h,
             borderRadius: node.round,
-            borderWidth: isFocus ? 2 : 1,
+            borderWidth: highlighted ? 2 : 1,
             borderStyle: spec && !spec.spec ? "dashed" : "solid",
             borderColor: border,
             backgroundColor: fill,
@@ -259,8 +283,8 @@ function GraphCard({ ws, theme, styles, onSelect }: {
               fontSize: 11,
               lineHeight: 14,
               textAlign: "center",
-              color: isFocus ? theme.colors.foreground : theme.colors.foregroundMuted,
-              fontWeight: isFocus ? "600" : "400",
+              color: highlighted ? theme.colors.foreground : theme.colors.foregroundMuted,
+              fontWeight: highlighted ? "600" : "400",
             }}
             numberOfLines={1}
           >
@@ -270,6 +294,17 @@ function GraphCard({ ws, theme, styles, onSelect }: {
       </View>
     );
   };
+
+  const orderedNodes = useMemo(() => {
+    if (!draggingKey) return nodes;
+    const rest: Placed[] = [];
+    let dragged: Placed | null = null;
+    for (const node of nodes) {
+      if (keyOf(node.ref) === draggingKey) dragged = node;
+      else rest.push(node);
+    }
+    return dragged ? [...rest, dragged] : nodes;
+  }, [nodes, draggingKey]);
 
   const legend = (label: string, color: string, round: number, dashed = false) => (
     <View style={styles.row}>
@@ -339,7 +374,7 @@ function GraphCard({ ws, theme, styles, onSelect }: {
               />
             );
           })}
-          {nodes.map(renderNode)}
+          {orderedNodes.map(renderNode)}
         </ZoomCanvas>
       )}
 
@@ -349,6 +384,16 @@ function GraphCard({ ws, theme, styles, onSelect }: {
         {legend("In progress", statusColor(theme, "progress"), 2)}
         {legend("Complete", statusColor(theme, "complete"), 2)}
         {legend("Draft / archived", statusColor(theme, "draft"), 2)}
+        {moved.size > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Reset graph node layout"
+            onPress={() => setMoved(new Map())}
+            style={styles.chip(false)}
+          >
+            <Text style={styles.chipText(false)}>Reset layout</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {focus ? (
