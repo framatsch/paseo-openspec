@@ -5,8 +5,8 @@ node_modules/
 coverage/
 
 # local working files
-CLAUDE.md
+.claude/settings.local.json
+.claude/worktrees/
 TODO.md
 PUBLISHING.md
 .ocr/
-.claude/

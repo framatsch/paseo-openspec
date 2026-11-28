@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
-    "test": "tsx --test server/*.test.ts"
+    "test": "tsx --test server/*.test.ts",
+    "test:tools": "node --test tools/*.test.mjs",
+    "audit:client": "node tools/commit-helper.mjs --audit-client"
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.18.0",
