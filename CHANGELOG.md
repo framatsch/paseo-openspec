@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [client] Manual "↻ Refresh" button in the workspace tab toolbar, the Explorer panel header, and the error / missing-`openspec/` states; reloads all OpenSpec queries of the workspace (`useRefreshOpenSpec`).
+- [server] Watcher detects an `openspec/` directory created after the panel was opened and falls back to fingerprint polling (15 s safety net, 2 s when `fs.watch` is unavailable) for filesystems without change events.
+
+### Fixed
+
+- [server] Live refresh while a panel is open: the `openspec.watch` subscription handler now stays pending until the subscriber releases it; previously its promise settled right after setup, so Paseo closed the subscription immediately and no change events reached the client.
+
 ## [0.2.1] - 2026-11-28
 
 ### Added

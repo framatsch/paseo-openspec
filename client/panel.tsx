@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
 import { Browser, type ListView } from "./browser";
-import { WorkspaceWatch, type WorkspaceOpenSpecState, useWorkspaceOpenSpec } from "./data";
+import { WorkspaceWatch, type WorkspaceOpenSpecState, useRefreshOpenSpec, useWorkspaceOpenSpec } from "./data";
 import type { Selection } from "./detail";
 import { DetailPane } from "./detail-pane";
 import { Graph } from "./graph";
@@ -86,6 +86,24 @@ function ViewTabs({ view, onChange, theme, styles }: {
   );
 }
 
+/** Manual reload; the file watcher normally keeps the view current on its own. */
+function RefreshButton({ cwd, styles }: { cwd: string | null; styles: Styles }) {
+  const { refresh, refreshing } = useRefreshOpenSpec(cwd);
+  if (!cwd) return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Reload OpenSpec files"
+      accessibilityState={{ busy: refreshing }}
+      disabled={refreshing}
+      onPress={refresh}
+      style={styles.chip(false)}
+    >
+      <Text style={styles.chipText(false)}>{refreshing ? "Refreshing…" : "↻ Refresh"}</Text>
+    </Pressable>
+  );
+}
+
 function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
   cwd: string | null;
   state: Exclude<WorkspaceOpenSpecState, { status: "ready" }>;
@@ -100,6 +118,9 @@ function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
           <View style={styles.card}>
             <Text style={styles.warning}>Failed to scan openspec/ in {state.label}.</Text>
             <Text style={styles.danger}>{String(state.error)}</Text>
+            <View style={{ alignSelf: "flex-start" }}>
+              <RefreshButton cwd={cwd} styles={styles} />
+            </View>
           </View>
         </View>
       ) : (
@@ -109,6 +130,11 @@ function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
               ? "Scanning workspace…"
               : "No openspec/ directory in this workspace."}
           </Text>
+          {state.status === "missing" ? (
+            <View style={{ marginTop: 12 }}>
+              <RefreshButton cwd={cwd} styles={styles} />
+            </View>
+          ) : null}
         </View>
       )}
     </View>
@@ -148,14 +174,17 @@ export function OpenSpecExplorerPanel({
         ]}
       >
         <Text style={styles.heading}>OpenSpec</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open OpenSpec in workspace tab"
-          onPress={() => openTarget({ view: "overview", selection: null })}
-          style={styles.chip(false)}
-        >
-          <Text style={styles.chipText(false)}>Open in tab ›</Text>
-        </Pressable>
+        <View style={[styles.row, { gap: 6 }]}>
+          <RefreshButton cwd={cwd} styles={styles} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open OpenSpec in workspace tab"
+            onPress={() => openTarget({ view: "overview", selection: null })}
+            style={styles.chip(false)}
+          >
+            <Text style={styles.chipText(false)}>Open in tab ›</Text>
+          </Pressable>
+        </View>
       </View>
       <Overview
         entries={entries}
@@ -314,7 +343,14 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
   return (
     <View style={styles.root} onLayout={handleLayout}>
       {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
-      {showToolbar ? <ViewTabs view={view} onChange={openView} theme={theme} styles={styles} /> : null}
+      {showToolbar ? (
+        <View style={[styles.row, { paddingRight: 12 }]}>
+          <View style={{ flex: 1 }}>
+            <ViewTabs view={view} onChange={openView} theme={theme} styles={styles} />
+          </View>
+          <RefreshButton cwd={cwd} styles={styles} />
+        </View>
+      ) : null}
       {showToolbar ? searchBar : null}
       <View style={{ flex: 1 }}>{content}</View>
     </View>

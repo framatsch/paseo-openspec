@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useRpc, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
 import type { ScanResult } from "../shared/model";
 import { scanRpc, watchSubscription } from "../shared/rpc";
 
@@ -38,13 +38,29 @@ const pick = (w: {
   labels: w.labels.join("\n"),
 });
 
+/** Query filter for every OpenSpec query (scan, spec, change, validate) of one workspace. */
+const workspaceQueries = (cwd: string) => ({
+  queryKey: ["openspec"],
+  predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey.includes(cwd),
+});
+
 /** Keeps OpenSpec queries for `cwd` fresh while the panel is open. Renders nothing. */
 export function WorkspaceWatch({ cwd }: { cwd: string }) {
   const queryClient = useQueryClient();
   useSubscription(watchSubscription, { cwd }, () => {
-    void queryClient.invalidateQueries({ queryKey: ["openspec"], predicate: (q) => q.queryKey.includes(cwd) });
+    void queryClient.invalidateQueries(workspaceQueries(cwd));
   });
   return null;
+}
+
+/** Manual reload of all OpenSpec queries for `cwd`; fallback when file events are missed. */
+export function useRefreshOpenSpec(cwd: string | null): { refresh: () => void; refreshing: boolean } {
+  const queryClient = useQueryClient();
+  const fetching = useIsFetching(cwd ? workspaceQueries(cwd) : { predicate: () => false });
+  const refresh = useCallback(() => {
+    if (cwd) void queryClient.invalidateQueries(workspaceQueries(cwd));
+  }, [cwd, queryClient]);
+  return { refresh, refreshing: fetching > 0 };
 }
 
 /** Scans and resolves OpenSpec state for a single Paseo workspace. */
