@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-29
+
 ### Added
 
 - [client] Manual "↻ Refresh" button in the workspace tab toolbar, the Explorer panel header, and the error / missing-`openspec/` states; reloads all OpenSpec queries of the workspace (`useRefreshOpenSpec`).
@@ -47,7 +49,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.2.1...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/framatsch/paseo-openspec/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/framatsch/paseo-openspec/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/framatsch/paseo-openspec/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/framatsch/paseo-openspec/releases/tag/v0.1.0
