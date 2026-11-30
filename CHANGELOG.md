@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
 ### Changed
 
 - [client] Graph tab shows only the graph and its legend: the "Open changes that modify the same spec" panel and the zoom / hover hint and focus info lines are removed. "Reset layout" is now a small overlay button on the graph, visible only after nodes were moved.
@@ -53,7 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.3.0...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/framatsch/paseo-openspec/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/framatsch/paseo-openspec/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/framatsch/paseo-openspec/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/framatsch/paseo-openspec/compare/v0.1.0...v0.2.0
