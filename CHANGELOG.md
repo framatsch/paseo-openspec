@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- [client] Graph tab shows only the graph and its legend: the "Open changes that modify the same spec" panel and the zoom / hover hint and focus info lines are removed. "Reset layout" is now a small overlay button on the graph, visible only after nodes were moved.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added

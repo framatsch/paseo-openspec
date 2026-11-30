@@ -4,7 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import { stepRoom } from "../shared/collide";
 import { forceLayout } from "../shared/force";
 import { type Graph as GraphData, buildGraph } from "../shared/graph";
-import { Tag, statusColor, statusOf } from "./chips";
+import { statusColor, statusOf } from "./chips";
 import type { WorkspaceData } from "./data";
 import type { Selection } from "./detail";
 import type { Styles, Theme } from "./styles";
@@ -116,9 +116,8 @@ function GraphCard({ ws, theme, styles, onSelect }: {
   styles: Styles;
   onSelect: (selection: Selection) => void;
 }) {
-  // Highlighted node: set by hover (web/desktop), long press (touch) or the overlap list.
+  // Highlighted node: set by hover (web/desktop) or long press (touch).
   const [focus, setFocus] = useState<NodeRef | null>(null);
-  const [scale, setScale] = useState(1);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const graph = useMemo(
     () =>
@@ -325,25 +324,6 @@ function GraphCard({ ws, theme, styles, onSelect }: {
 
   return (
     <View style={{ flex: 1, gap: 8 }}>
-
-      {graph.overlaps.length > 0 ? (
-        <View style={{ gap: 4 }}>
-          <Text style={styles.warning}>Open changes that modify the same spec</Text>
-          {graph.overlaps.map((o) => (
-            <Pressable
-              key={o.spec}
-              accessibilityRole="button"
-              onPress={() => setFocus({ kind: "spec", id: o.spec })}
-              onHoverIn={() => setFocus({ kind: "spec", id: o.spec })}
-            >
-              <Text style={styles.muted}>
-                <Text style={{ color: theme.colors.statusWarning, fontWeight: "600" }}>{o.spec}</Text> ← {o.changes.join(", ")}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-
       {placement.nodes.length === 0 ? (
         <View style={{ flex: 1 }}>
           <Text style={styles.muted}>No specs or changes in this workspace.</Text>
@@ -357,7 +337,6 @@ function GraphCard({ ws, theme, styles, onSelect }: {
           onDrag={drag}
           onDrop={drop}
           theme={theme}
-          onScale={setScale}
         >
           {edges.map(({ c, s, x1, y1, x2, y2 }) => {
             const hot = !!focus && (focus.kind === "change" ? focus.id === c : focus.id === s);
@@ -377,41 +356,23 @@ function GraphCard({ ws, theme, styles, onSelect }: {
           {orderedNodes.map(renderNode)}
         </ZoomCanvas>
       )}
-
+      {moved.size > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Reset graph node layout"
+          onPress={() => setMoved(new Map())}
+          style={[styles.chip(false), { position: "absolute", top: 8, right: 8, zIndex: 20 }]}
+        >
+          <Text style={styles.chipText(false)}>Reset layout</Text>
+        </Pressable>
+      ) : null}
       <View style={[styles.row, { flexWrap: "wrap", columnGap: 14 }]}>
         {legend("Spec", theme.colors.surface2, 6)}
         {legend("New capability", theme.colors.surface2, 6, true)}
         {legend("In progress", statusColor(theme, "progress"), 2)}
         {legend("Complete", statusColor(theme, "complete"), 2)}
         {legend("Draft / archived", statusColor(theme, "draft"), 2)}
-        {moved.size > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Reset graph node layout"
-            onPress={() => setMoved(new Map())}
-            style={styles.chip(false)}
-          >
-            <Text style={styles.chipText(false)}>Reset layout</Text>
-          </Pressable>
-        ) : null}
       </View>
-
-      {focus ? (
-        <View style={[styles.row, { flexWrap: "wrap" }]}>
-          <Text style={styles.text}>
-            {focus.kind === "change" ? "Change" : "Spec"} <Text style={{ fontWeight: "700" }}>{focus.id}</Text> ·{" "}
-            {near.size - 1} connection{near.size - 1 === 1 ? "" : "s"}
-          </Text>
-          {focus.kind === "spec" && !specById.get(focus.id)?.spec ? (
-            <Tag label="new capability" color={theme.colors.statusSuccess} />
-          ) : null}
-        </View>
-      ) : (
-        <Text style={styles.muted}>
-          {Math.round(scale * 100)} % · Wheel or + / − to zoom, 0 to fit, drag the background to pan, drag a node to move it · Hover (long press on touch)
-          highlights connections, click opens. Disc size = number of changes.
-        </Text>
-      )}
     </View>
   );
 }
