@@ -2,6 +2,7 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { ItemCard, type Item, type ListView, selectionOf } from "./browser";
 import { statusOf } from "./chips";
+import { findOverlaps } from "../shared/overlaps";
 import type { WorkspaceData } from "./data";
 import type { Selection } from "./detail";
 import type { Styles, Theme } from "./styles";
@@ -16,6 +17,7 @@ interface Props {
 }
 
 const SHOWN = 6;
+const SHOWN_OVERLAPS = 8;
 
 function Tile({ value, label, tone, onPress, styles }: {
   value: string;
@@ -56,6 +58,7 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
       total += change.tasks?.total ?? 0;
     }
   }
+  const overlaps = entries.flatMap((ws) => findOverlaps(ws.scan.changes).map((overlap) => ({ ws, ...overlap })));
   const warnings = specs.filter((i) => i.kind === "spec" && i.spec.warningCount > 0);
   const multi = entries.length > 1;
   // Work in progress first, finished changes last.
@@ -85,6 +88,45 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
       </View>
     );
 
+  const overlapList =
+    overlaps.length === 0 ? null : (
+      <View style={{ gap: 8 }}>
+        <Text style={styles.heading}>Overlapping changes</Text>
+        <Text style={styles.muted}>Specs that two or more open changes modify, a likely source of merge conflicts.</Text>
+        {overlaps.slice(0, SHOWN_OVERLAPS).map(({ ws, spec, changes }) => {
+          const known = ws.scan.specs.some((s) => s.id === spec);
+          return (
+            <View key={`${ws.key}/${spec}`} style={styles.card}>
+              <View style={[styles.row, { flexWrap: "wrap" }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!known}
+                  onPress={() => onSelect({ kind: "spec", cwd: ws.cwd, id: spec })}
+                >
+                  <Text style={[styles.heading, { color: theme.colors.statusWarning }]}>{spec}</Text>
+                </Pressable>
+                <Text style={styles.muted}>{known ? "" : "new · "}{changes.length} open changes</Text>
+                {multi ? <Text style={styles.muted}>{ws.label}</Text> : null}
+              </View>
+              <View style={[styles.row, { flexWrap: "wrap" }]}>
+                {changes.map((id) => (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    onPress={() => onSelect({ kind: "change", cwd: ws.cwd, id, archived: false })}
+                    style={styles.chip(false)}
+                  >
+                    <Text style={styles.chipText(false)}>{id}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          );
+        })}
+        {overlaps.length > SHOWN_OVERLAPS ? <Text style={styles.muted}>+{overlaps.length - SHOWN_OVERLAPS} more</Text> : null}
+      </View>
+    );
+
   return (
     <ScrollView contentContainerStyle={[styles.content, { gap: 20 }]}>
       <View style={[styles.row, { flexWrap: "wrap", alignItems: "stretch" }]}>
@@ -99,6 +141,7 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
           styles={styles}
         />
       </View>
+      {overlapList}
       {list("Active changes", topChanges, "changes", Math.max(0, active.length - topChanges.length))}
       {list("Specs with warnings", warnings.slice(0, SHOWN), "specs", Math.max(0, warnings.length - SHOWN))}
     </ScrollView>

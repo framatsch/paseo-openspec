@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [client] [shared] Overview lists "Overlapping changes": specs that two or more open changes modify, with links to the spec and each change (`findOverlaps`).
+
+### Removed
+
+- [client] [shared] Graph tab and its zoom/pan canvas, force layout, and node-drag collision helpers; with many specs and changes it was an unreadable hairball. A view persisted as `graph` falls back to the Overview.
+
 ## [0.4.0] - 2026-11-30
 
 ### Changed

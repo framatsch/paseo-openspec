@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { Selection } from "./detail";
 
-export type PanelView = "overview" | "specs" | "changes" | "archive" | "timeline" | "graph" | "validation";
+export type PanelView = "overview" | "specs" | "changes" | "archive" | "timeline" | "validation";
 
 export interface PanelNavTarget {
   view: PanelView;

@@ -18,7 +18,7 @@ Read-only [OpenSpec](https://github.com/Fission-AI/OpenSpec) viewer built as a n
 ```bash
 npm install                               # dev dependencies for typecheck/tests only; Paseo supplies runtime modules
 npm run typecheck                         # client (no Node, no DOM) + server (Node)
-npm test                                  # parser/scan/graph/layout tests (server/*.test.ts)
+npm test                                  # parser/scan/dates/overlaps tests (server/*.test.ts)
 npm run test:tools                        # helper CLI unit tests (tools/*.test.mjs)
 npm run audit:client                      # cross-platform client & root-layout audit
 node tools/commit-helper.mjs --check-headers
@@ -43,7 +43,7 @@ Paseo compiles client and server entries into separate bundles and rejects cross
 
 - **Root directory**: Only `index.client.tsx` and `index.server.ts` may exist as TypeScript entry modules at the plugin root. Any other `.ts`/`.tsx`/`.js`/`.jsx` module at the root causes a Paseo compile error.
 - **`client/`**: May import ONLY `@getpaseo/plugin`, `@getpaseo/plugin/client`, `@getpaseo/plugin/client/ui`, `react`, `react-native`, `zod`, `@tanstack/react-query`, and relative modules in `client/` or `shared/`. Never import `server/`, `node:*`, or `@getpaseo/plugin/client/host`.
-- **`shared/`**: Holds Zod RPC/subscription contracts, pure layout/graph algorithms, and plain values/types. Imports ONLY `shared/` modules, `zod`, and `@getpaseo/plugin` root (`defineRpc`, `defineSubscription`, `PluginTheme`).
+- **`shared/`**: Holds Zod RPC/subscription contracts, pure helper algorithms, and plain values/types. Imports ONLY `shared/` modules, `zod`, and `@getpaseo/plugin` root (`defineRpc`, `defineSubscription`, `PluginTheme`).
 - **`server/`**: May use Node APIs (`node:fs`, `node:path`, `node:child_process`, etc.); never import `client/`, `react`, or `react-native`.
 - **`tools/`**: Standalone Node ESM developer CLI scripts (`.mjs`) — never imported by `index.client.tsx`, `index.server.ts`, `client/`, `server/`, or `shared/`.
 
