@@ -9,13 +9,13 @@ as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 
 - Specs as outline: requirements, MUST/SHALL emphasis, foldable scenarios (GIVEN/WHEN/THEN)
 - Changes with one tab per artifact (proposal, design, specs, tasks), delta badges and task progress
-- Overview (with a list of specs that several open changes modify) and Timeline of changes
+- Overview with a list of specs that several open changes modify
 - Search across specs, active changes and archive
 - Raw Markdown source toggle, live refresh on file changes
 - Optional validation via `openspec validate --all --json` if the CLI is on the daemon host
 
 The plugin never writes to your repository and sends no data anywhere. It reads `openspec/`
-in your workspaces and optionally runs `openspec validate` and `git log`.
+in your workspaces and optionally runs `openspec validate`.
 
 ## Install
 

@@ -18,7 +18,7 @@ Read-only [OpenSpec](https://github.com/Fission-AI/OpenSpec) viewer built as a n
 ```bash
 npm install                               # dev dependencies for typecheck/tests only; Paseo supplies runtime modules
 npm run typecheck                         # client (no Node, no DOM) + server (Node)
-npm test                                  # parser/scan/dates/overlaps tests (server/*.test.ts)
+npm test                                  # parser/scan/overlaps tests (server/*.test.ts)
 npm run test:tools                        # helper CLI unit tests (tools/*.test.mjs)
 npm run audit:client                      # cross-platform client & root-layout audit
 node tools/commit-helper.mjs --check-headers

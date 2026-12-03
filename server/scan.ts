@@ -9,7 +9,6 @@ import type {
   SpecDoc,
   SpecSummary,
 } from "../shared/model";
-import { collectDates } from "./dates";
 import { parseSpec, parseTasks } from "./parse";
 
 const ARCHIVE = "archive";
@@ -176,8 +175,6 @@ async function summarizeChange(root: string, id: string, archived: boolean): Pro
     summary: proposal?.kind === "markdown" ? proposalSummary(proposal.raw) : null,
     capabilities: doc.artifacts.flatMap((a) => (a.kind === "delta-spec" ? [a.capability] : [])),
     deltaCount: doc.artifacts.filter((a) => a.kind === "delta-spec").length,
-    createdAt: null,
-    updatedAt: null,
     tasks: tasks?.kind === "tasks" ? { done: tasks.tasks.done, total: tasks.tasks.total } : null,
   };
 }
@@ -198,8 +195,6 @@ export async function scan(cwd: string): Promise<ScanResult> {
       purpose: doc?.purpose ? snippet(doc.purpose) : null,
       requirementCount: doc?.requirements.length ?? 0,
       warningCount: doc ? doc.warnings.length : 1,
-      createdAt: null,
-      updatedAt: null,
     });
   }
 
@@ -212,13 +207,5 @@ export async function scan(cwd: string): Promise<ScanResult> {
     changes.push(await summarizeChange(root, id, true));
   }
 
-  const dates = await collectDates(root, [
-    ...specs.map((s) => `specs/${s.id}`),
-    ...changes.map((c) => (c.archived ? `changes/archive/${c.id}` : `changes/${c.id}`)),
-  ]);
-  for (const spec of specs) Object.assign(spec, dates.get(`specs/${spec.id}`));
-  for (const change of changes) {
-    Object.assign(change, dates.get(change.archived ? `changes/archive/${change.id}` : `changes/${change.id}`));
-  }
   return { root, specs, changes };
 }

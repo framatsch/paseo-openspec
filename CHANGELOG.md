@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- [server] [shared] Creation and update dates (`createdAt` / `updatedAt`) of specs and changes and the `git log` / `git status` calls behind them; nothing displays them anymore, so scans are faster and no longer touch `git`.
+- [client] Timeline tab: with many archived changes most bars collapsed to identical dots and the list added no information beyond the Changes and Archive lists. A view persisted as `timeline` falls back to the Overview.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

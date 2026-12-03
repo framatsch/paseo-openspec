@@ -11,7 +11,6 @@ import { DetailPane } from "./detail-pane";
 import { type PanelView, publishPanelNav, subscribePanelNav } from "./nav";
 import { Overview } from "./overview";
 import { makeStyles, type Styles, type Theme } from "./styles";
-import { Timeline } from "./timeline";
 import { Validation } from "./validation";
 
 export const PANEL_ID = "openspec";
@@ -22,13 +21,12 @@ const VIEWS: readonly { id: PanelView; label: string; icon: string }[] = [
   { id: "specs", label: "Specs", icon: "FileText" },
   { id: "changes", label: "Changes", icon: "ListChecks" },
   { id: "archive", label: "Archive", icon: "Archive" },
-  { id: "timeline", label: "Timeline", icon: "GanttChart" },
   { id: "validation", label: "Validation", icon: "ShieldCheck" },
 ];
 const isListView = (v: PanelView): v is ListView => v === "specs" || v === "changes" || v === "archive";
 
-// `.catch` maps a view persisted by an older version (e.g. the removed "graph") to the overview.
-const viewSchema = z.enum(["overview", "specs", "changes", "archive", "timeline", "validation"]).catch("overview");
+// `.catch` maps a view persisted by an older version (e.g. the removed "graph" or "timeline") to the overview.
+const viewSchema = z.enum(["overview", "specs", "changes", "archive", "validation"]).catch("overview");
 const selectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("spec"), cwd: z.string(), id: z.string() }),
   z.object({ kind: z.literal("change"), cwd: z.string(), id: z.string(), archived: z.boolean() }),
@@ -319,8 +317,6 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
         onOpenView={openView}
       />
     );
-  } else if (view === "timeline") {
-    content = <Timeline entries={entries} theme={theme} styles={styles} onSelect={select} />;
   } else if (view === "validation") {
     content = <Validation entries={entries} styles={styles} />;
   } else if (wide) {

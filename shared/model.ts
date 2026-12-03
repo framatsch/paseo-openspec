@@ -77,10 +77,6 @@ export const specSummary = z.object({
   purpose: z.string().nullable(),
   requirementCount: z.number(),
   warningCount: z.number(),
-  /** ISO time of the first commit touching it (file times without git). */
-  createdAt: z.string().nullable(),
-  /** ISO time of the last commit or, with uncommitted edits, the last file change. */
-  updatedAt: z.string().nullable(),
 });
 export type SpecSummary = z.infer<typeof specSummary>;
 
@@ -96,10 +92,6 @@ export const changeSummary = z.object({
   /** Capabilities (spec ids) the change's delta specs touch. */
   capabilities: z.array(z.string()),
   deltaCount: z.number(),
-  /** ISO time of the first commit touching it (file times without git). */
-  createdAt: z.string().nullable(),
-  /** ISO time of the last commit or, with uncommitted edits, the last file change. */
-  updatedAt: z.string().nullable(),
   tasks: z.object({ done: z.number(), total: z.number() }).nullable(),
 });
 export type ChangeSummary = z.infer<typeof changeSummary>;

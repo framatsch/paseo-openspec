@@ -13,8 +13,6 @@ const change = (id: string, capabilities: string[], archived = false): ChangeSum
   summary: null,
   capabilities,
   deltaCount: capabilities.length,
-  createdAt: null,
-  updatedAt: null,
   tasks: null,
 });
 
