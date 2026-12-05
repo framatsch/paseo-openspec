@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Added
 
 - [client] [shared] Structured `Graph` tab with three focused modes instead of a single force-directed canvas:
@@ -85,7 +87,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.6.0...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/framatsch/paseo-openspec/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/framatsch/paseo-openspec/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/framatsch/paseo-openspec/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/framatsch/paseo-openspec/compare/v0.3.0...v0.4.0
