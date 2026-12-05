@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [client] [shared] Structured `Graph` tab with three focused modes instead of a single force-directed canvas:
+  - **Active Impact** decomposes open changes and affected specs into crossing-minimized connected component clusters (`buildImpactClusters`) with orthogonal rail connectors, delta operation badges (`+N`, `~N`, `-N`, `↻N`, `NEW`), and a `Conflicts` filter.
+  - **Impact Matrix** renders a compact Change × Spec grid with an inline requirement inspector.
+  - **Focus Explorer** renders a 3-column neighborhood (`buildFocusGraph`) with breadcrumbs, cross-workspace node search, co-changed coupled specs, historical precedent, and direct `Graph` navigation buttons from `Overview` and `DetailPane`.
+- [client] [shared] Chronological history visualizations built without `git` calls (`shared/history.ts`): interactive weekly/monthly `Archive activity` bar chart with bucket drill-down in `Overview`, plus per-spec `Change history` milestone strips in Focus mode and `SpecDetail`.
+- [server] [shared] Per-capability delta summaries (`CapabilityDelta` operation counts and touched requirement names) in `scan()` and requirement-level collision detection in `findOverlaps()`.
+
+### Changed
+
+- [client] `Overview` overlapping-change cards now surface exact colliding requirement names and link directly into the focused `Graph` view.
+
 ## [0.6.0] - 2026-12-03
 
 ### Removed

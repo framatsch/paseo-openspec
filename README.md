@@ -9,7 +9,9 @@ as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 
 - Specs as outline: requirements, MUST/SHALL emphasis, foldable scenarios (GIVEN/WHEN/THEN)
 - Changes with one tab per artifact (proposal, design, specs, tasks), delta badges and task progress
-- Overview with a list of specs that several open changes modify
+- Overview with requirement-level conflict detection and an interactive weekly/monthly archive activity histogram
+- Structured Graph tab with Active Impact clusters, Change × Spec matrix, and a 3-column Focus Explorer showing co-changed specs and per-spec change history
+- Spec detail pages with a chronological change history strip across active and archived changes
 - Search across specs, active changes and archive
 - Raw Markdown source toggle, live refresh on file changes
 - Optional validation via `openspec validate --all --json` if the CLI is on the daemon host

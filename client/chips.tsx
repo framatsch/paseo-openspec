@@ -29,6 +29,28 @@ export function Tag({ label, color }: { label: string; color: string }) {
   );
 }
 
+/** Compact operation count badges (+added, ~modified, -removed, ↻renamed, NEW) for a delta edge. */
+export function DeltaBadges({ added, modified, removed, renamed, isNew, theme }: {
+  added: number;
+  modified: number;
+  removed: number;
+  renamed: number;
+  isNew?: boolean;
+  theme: Theme;
+}) {
+  const empty = !isNew && added === 0 && modified === 0 && removed === 0 && renamed === 0;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
+      {isNew ? <Tag label="NEW" color={theme.colors.statusSuccess} /> : null}
+      {added > 0 ? <Tag label={`+${added}`} color={theme.colors.statusSuccess} /> : null}
+      {modified > 0 ? <Tag label={`~${modified}`} color={theme.colors.statusWarning} /> : null}
+      {removed > 0 ? <Tag label={`-${removed}`} color={theme.colors.statusDanger} /> : null}
+      {renamed > 0 ? <Tag label={`↻${renamed}`} color={theme.colors.accent} /> : null}
+      {empty ? <Tag label="delta" color={theme.colors.foregroundMuted} /> : null}
+    </View>
+  );
+}
+
 export type Status = "draft" | "progress" | "complete" | "archived";
 
 export const STATUS_ORDER: readonly Status[] = ["progress", "draft", "complete"];

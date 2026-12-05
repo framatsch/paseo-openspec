@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type ReactNode, createContext, useContext } from "react";
 import { Pressable, Text, View } from "react-native";
+import type { GraphNodeRef } from "../shared/graph";
 import type { DeltaOp } from "../shared/model";
 import type { WorkspaceData } from "./data";
 import type { Selection } from "./detail";
@@ -21,6 +22,8 @@ export interface DetailApi {
   setOutline(key: string, items: readonly OutlineItem[]): void;
   /** Opens another spec or change (cross-links). */
   open(selection: Selection): void;
+  /** Opens the Graph view focused on a spec or change. */
+  openInGraph?(target: GraphNodeRef): void;
   workspace(cwd: string): WorkspaceData | undefined;
 }
 

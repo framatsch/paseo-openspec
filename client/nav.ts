@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { GraphNodeRef } from "../shared/graph";
 import type { Selection } from "./detail";
 
-export type PanelView = "overview" | "specs" | "changes" | "archive" | "validation";
+export type PanelView = "overview" | "specs" | "changes" | "graph" | "archive" | "validation";
 
 export interface PanelNavTarget {
   view: PanelView;
   selection: Selection | null;
+  graphFocus?: GraphNodeRef | null;
 }
 
 const pending = new Map<string, PanelNavTarget>();

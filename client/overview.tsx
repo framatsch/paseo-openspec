@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { ItemCard, type Item, type ListView, selectionOf } from "./browser";
-import { statusOf } from "./chips";
+import type { GraphNodeRef } from "../shared/graph";
 import { findOverlaps } from "../shared/overlaps";
+import { ItemCard, type Item, type ListView, selectionOf } from "./browser";
+import { Tag, statusOf } from "./chips";
 import type { WorkspaceData } from "./data";
 import type { Selection } from "./detail";
+import { ActivityChart } from "./history-strip";
 import type { Styles, Theme } from "./styles";
 
 interface Props {
@@ -14,6 +16,7 @@ interface Props {
   styles: Styles;
   onSelect: (selection: Selection) => void;
   onOpenView: (view: ListView) => void;
+  onOpenGraph?: (focus?: GraphNodeRef | null) => void;
 }
 
 const SHOWN = 6;
@@ -34,7 +37,7 @@ function Tile({ value, label, tone, onPress, styles }: {
   );
 }
 
-export function Overview({ entries, loading, theme, styles, onSelect, onOpenView }: Props) {
+export function Overview({ entries, loading, theme, styles, onSelect, onOpenView, onOpenGraph }: Props) {
   if (entries.length === 0) {
     return (
       <View style={{ padding: 16 }}>
@@ -91,23 +94,62 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
   const overlapList =
     overlaps.length === 0 ? null : (
       <View style={{ gap: 8 }}>
-        <Text style={styles.heading}>Overlapping changes</Text>
+        <View style={[styles.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+          <Text style={styles.heading}>Overlapping changes</Text>
+          {onOpenGraph ? (
+            <Pressable accessibilityRole="button" onPress={() => onOpenGraph(null)}>
+              <Text style={styles.muted}>Open in Graph ›</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.muted}>Specs that two or more open changes modify, a likely source of merge conflicts.</Text>
-        {overlaps.slice(0, SHOWN_OVERLAPS).map(({ ws, spec, changes }) => {
+        {overlaps.slice(0, SHOWN_OVERLAPS).map(({ ws, spec, changes, requirements }) => {
           const known = ws.scan.specs.some((s) => s.id === spec);
+          const hasReqConflict = requirements.length > 0;
           return (
-            <View key={`${ws.key}/${spec}`} style={styles.card}>
-              <View style={[styles.row, { flexWrap: "wrap" }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!known}
-                  onPress={() => onSelect({ kind: "spec", cwd: ws.cwd, id: spec })}
-                >
-                  <Text style={[styles.heading, { color: theme.colors.statusWarning }]}>{spec}</Text>
-                </Pressable>
-                <Text style={styles.muted}>{known ? "" : "new · "}{changes.length} open changes</Text>
-                {multi ? <Text style={styles.muted}>{ws.label}</Text> : null}
+            <View
+              key={`${ws.key}/${spec}`}
+              style={[
+                styles.card,
+                hasReqConflict ? { borderColor: theme.colors.statusDanger } : null,
+              ]}
+            >
+              <View style={[styles.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
+                <View style={[styles.row, { flexWrap: "wrap" }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={!known}
+                    onPress={() => onSelect({ kind: "spec", cwd: ws.cwd, id: spec })}
+                  >
+                    <Text
+                      style={[
+                        styles.heading,
+                        { color: hasReqConflict ? theme.colors.statusDanger : theme.colors.statusWarning },
+                      ]}
+                    >
+                      {spec}
+                    </Text>
+                  </Pressable>
+                  <Text style={styles.muted}>{known ? "" : "new · "}{changes.length} open changes</Text>
+                  {hasReqConflict ? (
+                    <Tag
+                      label={`${requirements.length} req conflict${requirements.length === 1 ? "" : "s"}`}
+                      color={theme.colors.statusDanger}
+                    />
+                  ) : null}
+                  {multi ? <Text style={styles.muted}>{ws.label}</Text> : null}
+                </View>
+                {onOpenGraph ? (
+                  <Pressable accessibilityRole="button" onPress={() => onOpenGraph({ kind: "spec", id: spec })}>
+                    <Text style={styles.muted}>Graph ›</Text>
+                  </Pressable>
+                ) : null}
               </View>
+              {hasReqConflict ? (
+                <Text style={[styles.danger, { fontSize: 12 }]}>
+                  Colliding requirements: {requirements.map((r) => `${r.requirement} (${r.changes.join(", ")})`).join(" · ")}
+                </Text>
+              ) : null}
               <View style={[styles.row, { flexWrap: "wrap" }]}>
                 {changes.map((id) => (
                   <Pressable
@@ -127,6 +169,12 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
       </View>
     );
 
+  const allChanges = entries.flatMap((ws) => ws.scan.changes);
+  const openArchived = (id: string) => {
+    const owner = entries.find((ws) => ws.scan.changes.some((c) => c.archived && c.id === id)) ?? entries[0];
+    if (owner) onSelect({ kind: "change", cwd: owner.cwd, id, archived: true });
+  };
+
   return (
     <ScrollView contentContainerStyle={[styles.content, { gap: 20 }]}>
       <View style={[styles.row, { flexWrap: "wrap", alignItems: "stretch" }]}>
@@ -143,6 +191,7 @@ export function Overview({ entries, loading, theme, styles, onSelect, onOpenView
       </View>
       {overlapList}
       {list("Active changes", topChanges, "changes", Math.max(0, active.length - topChanges.length))}
+      <ActivityChart changes={allChanges} theme={theme} styles={styles} onSelectChange={openArchived} />
       {list("Specs with warnings", warnings.slice(0, SHOWN), "specs", Math.max(0, warnings.length - SHOWN))}
     </ScrollView>
   );

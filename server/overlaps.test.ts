@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ChangeSummary } from "../shared/model";
+import type { CapabilityDelta, ChangeSummary } from "../shared/model";
 import { findOverlaps } from "../shared/overlaps";
 
-const change = (id: string, capabilities: string[], archived = false): ChangeSummary => ({
+const change = (
+  id: string,
+  capabilities: string[],
+  archived = false,
+  deltas: CapabilityDelta[] = [],
+): ChangeSummary => ({
   id,
   archived,
   archivedOn: null,
@@ -12,13 +17,23 @@ const change = (id: string, capabilities: string[], archived = false): ChangeSum
   parts: [],
   summary: null,
   capabilities,
-  deltaCount: capabilities.length,
+  deltas,
+  deltaCount: Math.max(capabilities.length, deltas.length),
   tasks: null,
+});
+
+const delta = (capability: string, requirements: string[]): CapabilityDelta => ({
+  capability,
+  added: 0,
+  modified: requirements.length,
+  removed: 0,
+  renamed: 0,
+  requirements,
 });
 
 test("overlaps: only open changes count", () => {
   const changes = [change("a", ["auth"]), change("b", ["auth"]), change("old", ["auth"], true)];
-  assert.deepEqual(findOverlaps(changes), [{ spec: "auth", changes: ["a", "b"] }]);
+  assert.deepEqual(findOverlaps(changes), [{ spec: "auth", changes: ["a", "b"], requirements: [] }]);
 });
 
 test("overlaps: a single open change per spec is no overlap", () => {
@@ -32,7 +47,35 @@ test("overlaps: new capabilities count, duplicates collapse, most contested firs
     change("b", ["auth"]),
   ];
   assert.deepEqual(findOverlaps(changes), [
-    { spec: "auth", changes: ["a", "b", "c"] },
-    { spec: "search", changes: ["a", "c"] },
+    { spec: "auth", changes: ["a", "b", "c"], requirements: [] },
+    { spec: "search", changes: ["a", "c"], requirements: [] },
+  ]);
+});
+
+test("overlaps: requirement collisions match case-insensitively and sort ahead of spec-only overlaps", () => {
+  const changes = [
+    change("c1", ["auth", "billing"], false, [
+      delta("auth", ["Session Timeout", "SSO Sign-in"]),
+      delta("billing", ["Invoices"]),
+    ]),
+    change("c2", ["auth", "billing"], false, [
+      delta("auth", ["session timeout"]),
+      delta("billing", ["Receipts"]),
+    ]),
+    change("c3", ["billing"], false, [delta("billing", ["Tax"])]),
+    change("old", ["auth"], true, [delta("auth", ["SSO Sign-in"])]),
+  ];
+
+  assert.deepEqual(findOverlaps(changes), [
+    {
+      spec: "auth",
+      changes: ["c1", "c2"],
+      requirements: [{ requirement: "Session Timeout", changes: ["c1", "c2"] }],
+    },
+    {
+      spec: "billing",
+      changes: ["c1", "c2", "c3"],
+      requirements: [],
+    },
   ]);
 });

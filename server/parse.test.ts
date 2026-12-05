@@ -82,6 +82,18 @@ test("scan: specs, active and archived changes", async () => {
   assert.equal(active?.deltaCount, 1);
   assert.deepEqual(active?.parts, ["proposal", "design", "specs", "tasks"]);
   assert.deepEqual(active?.capabilities, ["auth"]);
+  assert.deepEqual(active?.deltas, [
+    {
+      capability: "auth",
+      added: 1,
+      modified: 1,
+      removed: 1,
+      renamed: 1,
+      requirements: ["Login", "Password Rules", "Session Timeout", "Sign-in", "SSO Sign-in"].sort((a, b) =>
+        a.localeCompare(b),
+      ),
+    },
+  ]);
   assert.equal(active?.summary, "Enterprise customers need SSO.");
   assert.equal(result.specs[0].purpose, "Users sign in with email and password.");
   const archived = result.changes.find((c) => c.archived);

@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
   Artifact,
+  CapabilityDelta,
   ChangeDoc,
   ChangeSummary,
   ScanResult,
@@ -158,6 +159,67 @@ export function proposalSummary(raw: string): string | null {
 
 const PARTS = ["proposal", "design", "specs", "tasks"] as const;
 
+function summarizeDeltas(artifacts: readonly Artifact[]): CapabilityDelta[] {
+  interface Bucket {
+    capability: string;
+    added: number;
+    modified: number;
+    removed: number;
+    renamed: number;
+    requirements: Set<string>;
+  }
+  const byCap = new Map<string, Bucket>();
+
+  for (const artifact of artifacts) {
+    if (artifact.kind !== "delta-spec") continue;
+    let bucket = byCap.get(artifact.capability);
+    if (!bucket) {
+      bucket = {
+        capability: artifact.capability,
+        added: 0,
+        modified: 0,
+        removed: 0,
+        renamed: 0,
+        requirements: new Set<string>(),
+      };
+      byCap.set(artifact.capability, bucket);
+    }
+
+    for (const req of artifact.spec.requirements) {
+      if (req.op === "ADDED") bucket.added += 1;
+      else if (req.op === "MODIFIED") bucket.modified += 1;
+      else if (req.op === "REMOVED") bucket.removed += 1;
+      else if (req.op === "RENAMED") bucket.renamed += 1;
+
+      const name = req.name.trim();
+      if (name) bucket.requirements.add(name);
+    }
+
+    for (const note of artifact.spec.deltaNotes) {
+      if (note.op !== "RENAMED") continue;
+      const fromMatches = note.body.match(/^\s*[-*]?\s*FROM:/gim);
+      if (fromMatches && fromMatches.length > 0) {
+        bucket.renamed += fromMatches.length;
+      } else if (note.body.trim().length > 0) {
+        bucket.renamed += 1;
+      }
+      for (const match of note.body.matchAll(/Requirement:\s*([^`\r\n]+)/gi)) {
+        const name = match[1].trim();
+        if (name) bucket.requirements.add(name);
+      }
+    }
+  }
+
+  return [...byCap.values()].map((b) => ({
+    capability: b.capability,
+    added: b.added,
+    modified: b.modified,
+    removed: b.removed,
+    renamed: b.renamed,
+    requirements: [...b.requirements].sort((a, bName) => a.localeCompare(bName)),
+  }));
+}
+
 async function summarizeChange(root: string, id: string, archived: boolean): Promise<ChangeSummary> {
   const doc = await readChange(path.dirname(root), id, archived);
   const tasks = doc.artifacts.find((a) => a.kind === "tasks");
@@ -166,6 +228,7 @@ async function summarizeChange(root: string, id: string, archived: boolean): Pro
     part === "specs"
       ? doc.artifacts.some((a) => a.kind === "delta-spec")
       : doc.artifacts.some((a) => a.path === part + ".md");
+  const deltas = summarizeDeltas(doc.artifacts);
   return {
     id,
     archived,
@@ -174,6 +237,7 @@ async function summarizeChange(root: string, id: string, archived: boolean): Pro
     parts: PARTS.filter(has),
     summary: proposal?.kind === "markdown" ? proposalSummary(proposal.raw) : null,
     capabilities: doc.artifacts.flatMap((a) => (a.kind === "delta-spec" ? [a.capability] : [])),
+    deltas,
     deltaCount: doc.artifacts.filter((a) => a.kind === "delta-spec").length,
     tasks: tasks?.kind === "tasks" ? { done: tasks.tasks.done, total: tasks.tasks.total } : null,
   };

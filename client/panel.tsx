@@ -4,10 +4,12 @@ import { TextInput } from "@getpaseo/plugin/client/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
+import { type GraphNodeRef } from "../shared/graph";
 import { Browser, type ListView } from "./browser";
 import { WorkspaceWatch, type WorkspaceOpenSpecState, useRefreshOpenSpec, useWorkspaceOpenSpec } from "./data";
 import type { Selection } from "./detail";
 import { DetailPane } from "./detail-pane";
+import { GraphView } from "./graph";
 import { type PanelView, publishPanelNav, subscribePanelNav } from "./nav";
 import { Overview } from "./overview";
 import { makeStyles, type Styles, type Theme } from "./styles";
@@ -20,24 +22,30 @@ const VIEWS: readonly { id: PanelView; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "LayoutDashboard" },
   { id: "specs", label: "Specs", icon: "FileText" },
   { id: "changes", label: "Changes", icon: "ListChecks" },
+  { id: "graph", label: "Graph", icon: "GitBranch" },
   { id: "archive", label: "Archive", icon: "Archive" },
   { id: "validation", label: "Validation", icon: "ShieldCheck" },
 ];
 const isListView = (v: PanelView): v is ListView => v === "specs" || v === "changes" || v === "archive";
 
-// `.catch` maps a view persisted by an older version (e.g. the removed "graph" or "timeline") to the overview.
-const viewSchema = z.enum(["overview", "specs", "changes", "archive", "validation"]).catch("overview");
+// `.catch` maps a view persisted by an older version (e.g. the removed "timeline") to the overview.
+const viewSchema = z.enum(["overview", "specs", "changes", "graph", "archive", "validation"]).catch("overview");
 const selectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("spec"), cwd: z.string(), id: z.string() }),
   z.object({ kind: z.literal("change"), cwd: z.string(), id: z.string(), archived: z.boolean() }),
+]);
+const graphFocusSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("spec"), id: z.string() }),
+  z.object({ kind: z.literal("change"), id: z.string(), archived: z.boolean() }),
 ]);
 const tabStateSchema = z.object({
   view: viewSchema,
   selection: selectionSchema.nullable(),
   source: z.boolean(),
+  graphFocus: graphFocusSchema.nullable().catch(null),
 });
 type TabState = z.infer<typeof tabStateSchema>;
-const DEFAULT_TAB_STATE: TabState = { view: "overview", selection: null, source: false };
+const DEFAULT_TAB_STATE: TabState = { view: "overview", selection: null, source: false, graphFocus: null };
 
 const WIDE_MIN = 900;
 const LIST_WIDTH = 400;
@@ -150,7 +158,7 @@ export function OpenSpecExplorerPanel({
   const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
 
   const openTarget = useCallback(
-    (target: { view: PanelView; selection: Selection | null }) => {
+    (target: { view: PanelView; selection: Selection | null; graphFocus?: GraphNodeRef | null }) => {
       publishPanelNav(workspaceId, target);
       onOpenWorkspaceTab(workspaceId);
     },
@@ -195,6 +203,9 @@ export function OpenSpecExplorerPanel({
           })
         }
         onOpenView={(view) => openTarget({ view, selection: null })}
+        onOpenGraph={(graphFocus) =>
+          openTarget({ view: "graph", selection: null, graphFocus: graphFocus ?? null })
+        }
       />
     </View>
   );
@@ -220,7 +231,12 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
   useEffect(
     () =>
       subscribePanelNav(workspaceId, (target) => {
-        setTabState({ ...tabStateRef.current, view: target.view, selection: target.selection });
+        setTabState({
+          ...tabStateRef.current,
+          view: target.view,
+          selection: target.selection,
+          graphFocus: target.graphFocus ?? null,
+        });
       }),
     [workspaceId, setTabState],
   );
@@ -245,9 +261,28 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
 
   const openView = useCallback(
     (next: PanelView) => {
-      setTabState({ ...tabState, view: next, selection: null });
+      setTabState({ ...tabStateRef.current, view: next, selection: null });
     },
-    [setTabState, tabState],
+    [setTabState],
+  );
+
+  const openInGraph = useCallback(
+    (nextFocus?: GraphNodeRef | null) => {
+      setTabState({
+        ...tabStateRef.current,
+        view: "graph",
+        selection: null,
+        graphFocus: nextFocus ?? null,
+      });
+    },
+    [setTabState],
+  );
+
+  const setGraphFocus = useCallback(
+    (nextFocus: GraphNodeRef | null) => {
+      setTabState({ ...tabStateRef.current, graphFocus: nextFocus });
+    },
+    [setTabState],
   );
 
   const toggleSource = useCallback(() => {
@@ -280,6 +315,7 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
       key={`${selection.kind}:${selection.cwd}:${selection.id}`}
       selection={selection}
       onOpen={select}
+      onOpenInGraph={openInGraph}
       workspaces={entries}
       source={tabState.source}
       onToggleSource={toggleSource}
@@ -315,6 +351,18 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
         styles={styles}
         onSelect={select}
         onOpenView={openView}
+        onOpenGraph={openInGraph}
+      />
+    );
+  } else if (view === "graph") {
+    content = (
+      <GraphView
+        ws={entries[0]}
+        focus={tabState.graphFocus}
+        onFocusChange={setGraphFocus}
+        onSelect={select}
+        theme={theme}
+        styles={styles}
       />
     );
   } else if (view === "validation") {

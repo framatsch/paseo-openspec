@@ -4,10 +4,12 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { buildSpecHistory } from "../shared/history";
 import type { Artifact, TaskDoc } from "../shared/model";
 import { readChangeRpc, readSpecRpc } from "../shared/rpc";
 import { STATUS_LABEL, Tag, statusColor, statusOf } from "./chips";
 import { Anchor, useDetail } from "./detail-context";
+import { SpecHistoryStrip } from "./history-strip";
 import { SpecBody } from "./spec-body";
 import type { Styles, Theme } from "./styles";
 
@@ -36,8 +38,8 @@ export function SpecDetail({ selection, source, theme, styles }: Props) {
   if (query.isPending) return <Text style={styles.muted}>Loading spec…</Text>;
   if (query.isError) return <ErrorText error={query.error} styles={styles} />;
 
-  const touching =
-    detail?.workspace(selection.cwd)?.scan.changes.filter((c) => !c.archived && c.capabilities.includes(selection.id)) ?? [];
+  const ws = detail?.workspace(selection.cwd);
+  const history = ws ? buildSpecHistory(selection.id, ws.scan.changes) : null;
   return (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 4 }}>
@@ -45,24 +47,26 @@ export function SpecDetail({ selection, source, theme, styles }: Props) {
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           <Text style={styles.muted}>{selection.id}</Text>
           <Tag label={`${query.data.requirements.length} req`} color={theme.colors.foregroundMuted} />
+          {history && history.active.length > 0 ? (
+            <Tag label={`${history.active.length} open`} color={theme.colors.accent} />
+          ) : null}
+          {detail?.openInGraph ? (
+            <Pressable
+              accessibilityRole="link"
+              onPress={() => detail.openInGraph?.({ kind: "spec", id: selection.id })}
+            >
+              <Text style={styles.muted}>Explore in Graph ›</Text>
+            </Pressable>
+          ) : null}
         </View>
       </View>
-      {touching.length > 0 ? (
-        <View style={{ gap: 6 }}>
-          <Text style={styles.muted}>Changed by open changes</Text>
-          <View style={[styles.row, { flexWrap: "wrap" }]}>
-            {touching.map((c) => (
-              <Pressable
-                key={c.id}
-                accessibilityRole="link"
-                onPress={() => detail?.open({ kind: "change", cwd: selection.cwd, id: c.id, archived: false })}
-                style={styles.chip(false)}
-              >
-                <Text style={styles.chipText(false)}>{c.id}</Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
+      {history && history.total > 0 ? (
+        <SpecHistoryStrip
+          history={history}
+          theme={theme}
+          styles={styles}
+          onOpenChange={(id, archived) => detail?.open({ kind: "change", cwd: selection.cwd, id, archived })}
+        />
       ) : null}
       <SpecBody doc={query.data} source={source} theme={theme} styles={styles} anchorKey="s" />
     </View>

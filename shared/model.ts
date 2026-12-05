@@ -80,6 +80,16 @@ export const specSummary = z.object({
 });
 export type SpecSummary = z.infer<typeof specSummary>;
 
+export const capabilityDelta = z.object({
+  capability: z.string(),
+  added: z.number(),
+  modified: z.number(),
+  removed: z.number(),
+  renamed: z.number(),
+  requirements: z.array(z.string()),
+});
+export type CapabilityDelta = z.infer<typeof capabilityDelta>;
+
 export const changeSummary = z.object({
   id: z.string(),
   archived: z.boolean(),
@@ -91,6 +101,8 @@ export const changeSummary = z.object({
   summary: z.string().nullable(),
   /** Capabilities (spec ids) the change's delta specs touch. */
   capabilities: z.array(z.string()),
+  /** Per-capability delta operation counts and touched requirement names. */
+  deltas: z.array(capabilityDelta).default([]),
   deltaCount: z.number(),
   tasks: z.object({ done: z.number(), total: z.number() }).nullable(),
 });

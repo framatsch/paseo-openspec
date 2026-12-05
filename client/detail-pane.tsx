@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import type { GraphNodeRef } from "../shared/graph";
 import type { WorkspaceData } from "./data";
 import { ChangeDetail, type Selection, SpecDetail } from "./detail";
 import { type DetailApi, DetailContext, type OutlineItem, OutlineList } from "./detail-context";
@@ -17,6 +18,7 @@ interface Props {
   /** Null when the list stays visible next to the detail. */
   onBack: (() => void) | null;
   onOpen: (selection: Selection) => void;
+  onOpenInGraph?: (target: GraphNodeRef) => void;
   workspaces: readonly WorkspaceData[];
   theme: Theme;
   styles: Styles;
@@ -25,7 +27,7 @@ interface Props {
 const byKey = new Intl.Collator(undefined, { numeric: true });
 
 /** Render with a `key` derived from the selection so per-item state resets. */
-export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, workspaces, theme, styles }: Props) {
+export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, onOpenInGraph, workspaces, theme, styles }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number | null>(null);
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -40,8 +42,8 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);
   const nodes = useRef(new Map<string, View>());
-  const latest = useRef({ onOpen, workspaces });
-  latest.current = { onOpen, workspaces };
+  const latest = useRef({ onOpen, onOpenInGraph, workspaces });
+  latest.current = { onOpen, onOpenInGraph, workspaces };
 
   const [blocks, setBlocks] = useState<Record<string, readonly OutlineItem[]>>({});
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -78,6 +80,7 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
       },
       setOutline,
       open: (next) => latest.current.onOpen(next),
+      openInGraph: (target) => latest.current.onOpenInGraph?.(target),
       workspace: (cwd) => latest.current.workspaces.find((w) => w.cwd === cwd),
     }),
     [setOutline],
@@ -117,6 +120,22 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
               <Pressable accessibilityRole="button" onPress={onToggleSource} style={styles.chip(source)}>
                 <Text style={styles.chipText(source)}>Source</Text>
               </Pressable>
+              {onOpenInGraph ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Explore in Graph"
+                  onPress={() =>
+                    onOpenInGraph(
+                      selection.kind === "spec"
+                        ? { kind: "spec", id: selection.id }
+                        : { kind: "change", id: selection.id, archived: selection.archived },
+                    )
+                  }
+                  style={styles.chip(false)}
+                >
+                  <Text style={styles.chipText(false)}>Graph</Text>
+                </Pressable>
+              ) : null}
               {!sideOutline && outline.length > 0 ? (
                 <Pressable
                   accessibilityRole="button"
