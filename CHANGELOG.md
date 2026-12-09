@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- [client] [shared] Requirement statements and scenario steps (`GIVEN` / `WHEN` / `THEN` / `AND` / `BUT`) in the spec view are now rendered as inline Markdown (bold, italic, strikethrough, `code`, links) instead of showing the raw Markdown markers. `MUST` / `SHALL` highlighting is kept, and statements with block syntax (lists, quotes, tables, code fences) go through the full `Markdown` renderer. Adds the `parseInline` parser in `shared/inline.ts`.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

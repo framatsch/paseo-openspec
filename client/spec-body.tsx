@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { DeltaOp, Requirement, Scenario, SpecDoc } from "../shared/model";
 import { Anchor, useDetail } from "./detail-context";
+import { InlineText } from "./inline-text";
 import { deltaColor, stepColor, type Styles, type Theme } from "./styles";
+
+/** Statements with block syntax (lists, quotes, tables, fences) go through the full Markdown renderer. */
+const BLOCK_RE = /(^|\n)\s*([-*+>|]\s|\d+[.)]\s|```)/;
 
 interface Ctx {
   theme: Theme;
@@ -17,24 +21,6 @@ export function DeltaBadge({ op, theme }: { op: DeltaOp; theme: Theme }) {
     <View style={{ borderColor: color, borderWidth: 1, borderRadius: 4, paddingHorizontal: 6 }}>
       <Text style={{ color, fontSize: 11, fontWeight: "600" }}>{op}</Text>
     </View>
-  );
-}
-
-/** Renders the normative sentence with MUST / SHALL (and NOT) emphasized. */
-function Statement({ text, theme, styles }: Ctx & { text: string }) {
-  const parts = text.split(/\b(MUST NOT|SHALL NOT|MUST|SHALL)\b/);
-  return (
-    <Text style={styles.text}>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <Text key={i} style={{ color: theme.colors.statusDanger, fontWeight: "700" }}>
-            {part}
-          </Text>
-        ) : (
-          part
-        ),
-      )}
-    </Text>
   );
 }
 
@@ -52,10 +38,13 @@ function ScenarioBlock({ scenario, open, onToggle, theme, styles }: Ctx & {
       {open ? (
         <View style={{ paddingLeft: 16, gap: 2 }}>
           {scenario.steps.map((step, i) => (
-            <Text key={i} style={styles.text}>
-              <Text style={{ color: stepColor(theme, step.keyword), fontWeight: "700" }}>{step.keyword} </Text>
-              {step.text}
-            </Text>
+            <InlineText
+              key={i}
+              text={step.text}
+              theme={theme}
+              styles={styles}
+              prefix={<Text style={{ color: stepColor(theme, step.keyword), fontWeight: "700" }}>{step.keyword} </Text>}
+            />
           ))}
           {scenario.rest ? <Markdown>{scenario.rest}</Markdown> : null}
         </View>
@@ -92,7 +81,13 @@ function RequirementCard({ id, req, open, onToggle, scenarioOpen, onToggleScenar
         </Pressable>
         {open ? (
           <View style={{ gap: 8 }}>
-            {req.statement ? <Statement text={req.statement} theme={theme} styles={styles} /> : null}
+            {req.statement ? (
+              BLOCK_RE.test(req.statement) ? (
+                <Markdown>{req.statement}</Markdown>
+              ) : (
+                <InlineText text={req.statement} theme={theme} styles={styles} normative />
+              )
+            ) : null}
             {req.body ? <Markdown>{req.body}</Markdown> : null}
             {req.scenarios.map((s, i) => (
               <ScenarioBlock
