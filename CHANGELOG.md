@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-09
+
 ### Fixed
 
 - [client] [shared] Requirement statements and scenario steps (`GIVEN` / `WHEN` / `THEN` / `AND` / `BUT`) in the spec view are now rendered as inline Markdown (bold, italic, strikethrough, `code`, links) instead of showing the raw Markdown markers. `MUST` / `SHALL` highlighting is kept, and statements with block syntax (lists, quotes, tables, code fences) go through the full `Markdown` renderer. Adds the `parseInline` parser in `shared/inline.ts`.
@@ -91,7 +93,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/framatsch/paseo-openspec/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/framatsch/paseo-openspec/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/framatsch/paseo-openspec/compare/v0.4.0...v0.5.0
