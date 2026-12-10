@@ -2,7 +2,7 @@
 import type { GraphNodeRef } from "../shared/graph";
 import type { Selection } from "./detail";
 
-export type PanelView = "overview" | "specs" | "changes" | "graph" | "archive" | "validation";
+export type PanelView = "overview" | "specs" | "changes" | "graph" | "worktrees" | "archive";
 
 export interface PanelNavTarget {
   view: PanelView;

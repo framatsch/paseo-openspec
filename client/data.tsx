@@ -38,7 +38,7 @@ const pick = (w: {
   labels: w.labels.join("\n"),
 });
 
-/** Query filter for every OpenSpec query (scan, spec, change, validate) of one workspace. */
+/** Query filter for every OpenSpec query (scan, spec, change, worktrees) of one workspace. */
 const workspaceQueries = (cwd: string) => ({
   queryKey: ["openspec"],
   predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey.includes(cwd),
@@ -63,21 +63,33 @@ export function useRefreshOpenSpec(cwd: string | null): { refresh: () => void; r
   return { refresh, refreshing: fetching > 0 };
 }
 
-/** Scans and resolves OpenSpec state for a single Paseo workspace. */
-export function useWorkspaceOpenSpec(workspaceId: string): {
+/** Another worktree of the same repository to show instead of the workspace's own directory. */
+export interface WorktreeOverride {
+  cwd: string;
+  label: string;
+}
+
+/**
+ * Scans and resolves OpenSpec state for a single Paseo workspace, or for `override`, a sibling
+ * worktree of the same project that the panel switched to.
+ */
+export function useWorkspaceOpenSpec(
+  workspaceId: string,
+  override: WorktreeOverride | null = null,
+): {
   cwd: string | null;
   state: WorkspaceOpenSpecState;
 } {
   const workspace = useWorkspace(workspaceId, pick);
   const scan = useRpc(scanRpc);
-  const cwd = workspace?.directory ?? null;
+  const cwd = override?.cwd ?? workspace?.directory ?? null;
   const query = useQuery({
     queryKey: ["openspec", "scan", cwd],
     queryFn: () => scan({ cwd: cwd as string }),
     enabled: cwd !== null,
   });
 
-  const label = workspace?.label;
+  const label = override?.label ?? workspace?.label;
   const projectId = workspace?.projectId;
   const projectName = workspace?.projectName;
   const labels = workspace?.labels;
@@ -102,7 +114,7 @@ export function useWorkspaceOpenSpec(workspaceId: string): {
     return {
       status: "ready",
       data: {
-        key: workspaceId,
+        key: override ? `${workspaceId}:${override.cwd}` : workspaceId,
         cwd,
         label,
         projectId,

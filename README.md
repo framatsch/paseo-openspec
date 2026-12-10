@@ -14,10 +14,10 @@ as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 - Spec detail pages with a chronological change history strip across active and archived changes
 - Search across specs, active changes and archive
 - Raw Markdown source toggle, live refresh on file changes
-- Optional validation via `openspec validate --all --json` if the CLI is on the daemon host
+- Worktree switcher: view any git worktree of the repository (including ones created outside Paseo) and compare active changes across all worktrees
 
 The plugin never writes to your repository and sends no data anywhere. It reads `openspec/`
-in your workspaces and optionally runs `openspec validate`.
+in your workspaces and their git worktrees and runs `git worktree list` to find them.
 
 ## Install
 

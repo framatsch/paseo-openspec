@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
-import { changeDoc, scanResult, specDoc, validationResult } from "./model";
+import { changeDoc, scanResult, specDoc, worktreeList } from "./model";
 
 /** Spec topic and change folder names; rejects path separators and `..`. */
 const entryId = z.string().regex(/^[A-Za-z0-9._-]+$/).refine((id) => id !== "." && id !== "..");
@@ -27,10 +27,11 @@ export const readChangeRpc = defineRpc({
   output: changeDoc,
 });
 
-export const validateRpc = defineRpc({
-  name: "openspec.validate",
+/** Git worktrees of the repository that contains `cwd`. */
+export const worktreesRpc = defineRpc({
+  name: "openspec.worktrees",
   input: z.object({ cwd }),
-  output: validationResult,
+  output: worktreeList,
 });
 
 export const watchSubscription = defineSubscription({

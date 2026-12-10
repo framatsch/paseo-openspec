@@ -2,8 +2,12 @@
 import type { PluginClientContext, PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { attachWorkspaceHeaderButtons } from "./client/header-buttons";
 import { EXPLORER_PANEL_ID, OpenSpecExplorerPanel, OpenSpecPanel, PANEL_ID } from "./client/panel";
+import { SETTINGS_SCREEN_ID, ViewerSettingsScreen } from "./client/settings";
 
 export default function contribute(client: PluginClientContext) {
+  const openWorkspaceTab = (workspaceId: string) =>
+    client.openPanel(PANEL_ID, { workspaceId, location: "workspace" });
+
   const removePanel = client.addWorkspacePanel({
     id: PANEL_ID,
     title: "OpenSpec",
@@ -13,12 +17,7 @@ export default function contribute(client: PluginClientContext) {
   });
 
   const ExplorerPanel = (props: PluginWorkspacePanelProps) => (
-    <OpenSpecExplorerPanel
-      {...props}
-      onOpenWorkspaceTab={(workspaceId) =>
-        client.openPanel(PANEL_ID, { workspaceId, location: "workspace" })
-      }
-    />
+    <OpenSpecExplorerPanel {...props} onOpenWorkspaceTab={openWorkspaceTab} />
   );
 
   const removeExplorer = client.addWorkspacePanel({
@@ -42,8 +41,16 @@ export default function contribute(client: PluginClientContext) {
 
   const removeHeaderButtons = attachWorkspaceHeaderButtons(client, PANEL_ID);
 
+  const removeSettings = client.addSettingsScreen({
+    id: SETTINGS_SCREEN_ID,
+    title: "OpenSpec",
+    icon: "Settings",
+    Component: ViewerSettingsScreen,
+  });
+
   return async () => {
     await removeHeaderButtons();
+    removeSettings();
     removeCommand();
     removeExplorer();
     removePanel();

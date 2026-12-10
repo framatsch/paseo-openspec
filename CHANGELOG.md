@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
+Projects with several git worktrees can now switch the whole OpenSpec panel between them, including worktrees created outside Paseo, and compare which changes are active where and how far their tasks are. A new settings screen controls which worktrees are offered. The Validation tab, which only showed raw CLI output, has been removed.
+
+### Added
+
+- [client] [server] [shared] Worktree switcher in the OpenSpec panel toolbar for projects with several worktrees or checkouts. It switches the whole panel (Overview, Specs, Changes, Graph, Archive) to the chosen worktree; a hint with a link leads back to the workspace's own directory, and the viewed worktree is the one watched live. The switcher lists the Paseo workspaces of the project plus every git worktree of the repository, read via the new read-only `openspec.worktrees` RPC (`git worktree list --porcelain -z`), so worktrees created outside Paseo (for example by Claude Code) show up as well. Workspaces sharing a directory are merged into one entry. Each entry shows its branch, `main` / `git only` / `this workspace` tags, and the number of active changes. The switcher only appears when there are at least two worktrees.
+- [client] [shared] `Compare all worktrees…` entry in the switcher opening a Change × Worktree matrix. Rows are the changes active in at least one worktree; cells show task progress (`done/total`), an archived copy with its date, or `–` when the change is missing. Rows are tagged `only in <worktree>` or `progress differs`. Picking a cell switches the panel to that worktree and opens the change. The matrix and porcelain parsing logic lives in `shared/worktrees.ts` (`buildWorktreeMatrix`, `orderColumns`, `changeName`, `parseWorktreePorcelain`); `changeName` matches archived folders despite their `YYYY-MM-DD-` prefix.
+- [client] [server] [shared] Plugin settings screen (Settings → Plugins → OpenSpec Viewer) with a host-scoped `viewer` settings document. `Worktree switcher shows` selects Paseo workspaces and git worktrees (default), Paseo workspaces only, or off (hides the switcher).
+
+### Changed
+
+- [ci] `tools/release-helper.mjs` supports a pull request release flow: `--pr` runs the checks, bumps the version, rotates `CHANGELOG.md`, commits on the release branch, pushes it, and opens a PR whose body holds the summary, the changelog entries, the checks, and a compare link; `--publish` tags the merged release on `main` and creates the GitHub release from the same changelog section; `--print-notes` previews the notes. Releases now require a short summary paragraph at the top of the changelog section (`--allow-no-summary` opts out).
+- [docs] New `release-pr` skill documenting the pull request release flow; `release-helper` and `changelog-writer` describe the summary paragraph.
+- [docs] `README.md` and `OVERVIEW.md` describe the worktree switcher and no longer mention validation.
+
+### Removed
+
+- [client] [server] [shared] `Validation` tab, the `openspec.validate` RPC, and `server/validate.ts`. The tab only showed the raw `openspec validate --all --json` output, required the `openspec` CLI on the daemon host, and duplicated the parser warnings already surfaced as `Specs with warnings`. A tab persisted as `validation` opens the `Overview` instead.
+
 ## [0.7.1] - 2026-12-09
 
 ### Fixed
@@ -93,7 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/framatsch/paseo-openspec/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/framatsch/paseo-openspec/compare/v0.5.0...v0.6.0
