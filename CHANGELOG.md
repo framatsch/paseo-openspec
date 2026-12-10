@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-10
+
 Projects with several git worktrees can now switch the whole OpenSpec panel between them, including worktrees created outside Paseo, and compare which changes are active where and how far their tasks are. A new settings screen controls which worktrees are offered. The Validation tab, which only showed raw CLI output, has been removed.
 
 ### Added
@@ -111,7 +113,8 @@ Projects with several git worktrees can now switch the whole OpenSpec panel betw
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/framatsch/paseo-openspec/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/framatsch/paseo-openspec/compare/v0.5.0...v0.6.0
