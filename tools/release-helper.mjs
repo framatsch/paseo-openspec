@@ -139,6 +139,65 @@ export function rotateChangelog(changelogText, version, options = {}) {
   };
 }
 
+/**
+ * Return the body of a CHANGELOG.md section (`Unreleased` or `X.Y.Z`) without its heading,
+ * trimmed of blank edge lines, or null when the section does not exist.
+ * @param {string} changelogText
+ * @param {string} name `Unreleased` or a version
+ * @returns {string | null}
+ */
+export function extractChangelogSection(changelogText, name) {
+  const lines = changelogText.replace(/\r\n/g, "\n").split("\n");
+  const wanted = `## [${name.toLowerCase()}]`;
+  const start = lines.findIndex((ln) => ln.trim().toLowerCase() === wanted || ln.trim().toLowerCase().startsWith(`${wanted} - `));
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (lines[i].startsWith("## [") || REF_LINK_RE.test(lines[i])) {
+      end = i;
+      break;
+    }
+  }
+  const body = lines.slice(start + 1, end);
+  while (body.length > 0 && body[0].trim() === "") body.shift();
+  while (body.length > 0 && body[body.length - 1].trim() === "") body.pop();
+  return body.join("\n");
+}
+
+/**
+ * Split a changelog section into the short summary paragraph written above the first `###`
+ * subsection and the categorized entries.
+ * @param {string} section
+ * @returns {{ summary: string, entries: string }}
+ */
+export function splitSummary(section) {
+  const lines = section.split("\n");
+  const first = lines.findIndex((ln) => ln.startsWith("### "));
+  if (first === -1) return { summary: section.trim(), entries: "" };
+  return {
+    summary: lines.slice(0, first).join("\n").trim(),
+    entries: lines.slice(first).join("\n").trim(),
+  };
+}
+
+/**
+ * Compose GitHub release notes or a pull request body from a changelog section.
+ * @param {{ version: string, section: string, compareUrl?: string | null, checks?: string[], footer?: string | null }} input
+ * @returns {string}
+ */
+export function composeReleaseBody({ version, section, compareUrl = null, checks = [], footer = null }) {
+  const { summary, entries } = splitSummary(section);
+  const parts = [];
+  if (summary) parts.push("## Summary", "", summary, "");
+  parts.push(`## What's changed in v${version}`, "", entries || "_No categorized entries._", "");
+  if (checks.length > 0) {
+    parts.push("## Checks", "", ...checks.map((c) => `- [x] \`${c}\``), "");
+  }
+  if (compareUrl) parts.push(`**Full changelog**: ${compareUrl}`, "");
+  if (footer) parts.push(footer, "");
+  return `${parts.join("\n").trimEnd()}\n`;
+}
+
 function resolveRepoUrl(rootDir) {
   try {
     const remote = execFileSync("git", ["remote", "get-url", "origin"], {
@@ -171,31 +230,86 @@ function resolvePreviousTag(rootDir) {
   }
 }
 
+const CHECK_STEPS = [
+  ["npm", ["run", "typecheck"]],
+  ["npm", ["test"]],
+  ["npm", ["run", "test:tools"]],
+  ["npm", ["run", "audit:client"]],
+  ["node", ["tools/commit-helper.mjs", "--check-headers"]],
+];
+
+/** Runs the pre-release checks and returns their command lines for the PR body. */
 function runChecks(rootDir) {
-  const steps = [
-    ["npm", ["run", "typecheck"]],
-    ["npm", ["test"]],
-    ["npm", ["run", "test:tools"]],
-    ["npm", ["run", "audit:client"]],
-    ["node", ["tools/commit-helper.mjs", "--check-headers"]],
-  ];
-  for (const [cmd, args] of steps) {
+  for (const [cmd, args] of CHECK_STEPS) {
     execFileSync(cmd, args, { cwd: rootDir, stdio: "inherit" });
+  }
+  return CHECK_STEPS.map(([cmd, args]) => [cmd, ...args].join(" "));
+}
+
+function git(rootDir, args) {
+  return execFileSync("git", args, { cwd: rootDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+}
+
+function currentBranch(rootDir) {
+  return git(rootDir, ["rev-parse", "--abbrev-ref", "HEAD"]);
+}
+
+function tagExists(rootDir, tagName) {
+  try {
+    git(rootDir, ["rev-parse", "-q", "--verify", `refs/tags/${tagName}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function compareUrlFor(rootDir, version) {
+  const prevTag = resolvePreviousTag(rootDir);
+  const repoUrl = resolveRepoUrl(rootDir).replace(/\/+$/, "");
+  return prevTag && prevTag !== `v${version}` ? `${repoUrl}/compare/${prevTag}...v${version}` : null;
+}
+
+async function confirm(question, yes) {
+  if (yes) return true;
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`${question} [y/N]: `);
+  rl.close();
+  return answer.trim().toLowerCase() === "y";
+}
+
+function withTempFile(name, text, fn) {
+  const tmpFile = path.join(os.tmpdir(), `paseo-openspec-${name}-${process.pid}.md`);
+  try {
+    fs.writeFileSync(tmpFile, text, "utf8");
+    return fn(tmpFile);
+  } finally {
+    fs.rmSync(tmpFile, { force: true });
   }
 }
 
 function printHelp() {
   console.log(`Usage: node tools/release-helper.mjs <X.Y.Z> [options]
 
+Modes:
+  (none)               Bump package.json/package-lock.json only
+  --print-notes        Print release notes composed from CHANGELOG.md ([X.Y.Z] or [Unreleased])
+  --pr                 Pull request flow, step 1: run checks, bump, rotate CHANGELOG.md, commit on
+                       the current release branch, push it, and open a PR to main
+  --publish            Pull request flow, step 2 (after the merge, on main): tag vX.Y.Z on HEAD,
+                       push the tag, and create the GitHub release from CHANGELOG.md
+  --release            Direct flow: run checks, rotate CHANGELOG.md, commit, tag vX.Y.Z, and push
+
 Options:
-  --snapshot           Use <X.Y.Z>-dev.0 version suffix
+  --snapshot           Use <X.Y.Z>-dev.0 version suffix (bump only)
   --dry-run            Preview planned changes without writing or running git/gh
-  --release            Run checks, rotate CHANGELOG.md, commit, tag vX.Y.Z, and push
-  --gh-release         Create GitHub release via 'gh' (requires --release)
-  --yes                Skip interactive confirmation before tagging/pushing
-  --notes <text>       Override release notes for --gh-release
-  --notes-file <path>  Read release notes from file for --gh-release
-  --skip-checks        Skip pre-release npm/header checks during --release
+  --gh-release         Create GitHub release via 'gh' (with --release)
+  --base <branch>      PR base branch for --pr (default: main)
+  --footer <text>      Text appended to the PR body (e.g. attribution)
+  --yes                Skip interactive confirmations before pushing/tagging
+  --notes <text>       Override release notes for --gh-release/--publish
+  --notes-file <path>  Read release notes from file for --gh-release/--publish
+  --allow-no-summary   Allow a release without a summary paragraph in the changelog section
+  --skip-checks        Skip pre-release npm/header checks
   --help               Show this help`);
 }
 
@@ -205,9 +319,15 @@ function parseArgs(argv) {
     snapshot: false,
     dryRun: false,
     release: false,
+    pr: false,
+    publish: false,
+    printNotes: false,
     ghRelease: false,
     yes: false,
     skipChecks: false,
+    allowNoSummary: false,
+    base: "main",
+    footer: null,
     notes: null,
     notesFile: null,
     help: false,
@@ -218,15 +338,140 @@ function parseArgs(argv) {
     else if (arg === "--snapshot") opts.snapshot = true;
     else if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--release") opts.release = true;
+    else if (arg === "--pr") opts.pr = true;
+    else if (arg === "--publish") opts.publish = true;
+    else if (arg === "--print-notes") opts.printNotes = true;
     else if (arg === "--gh-release") opts.ghRelease = true;
     else if (arg === "--yes") opts.yes = true;
     else if (arg === "--skip-checks") opts.skipChecks = true;
+    else if (arg === "--allow-no-summary") opts.allowNoSummary = true;
+    else if (arg === "--base") opts.base = argv[++i] ?? "";
+    else if (arg === "--footer") opts.footer = argv[++i] ?? "";
     else if (arg === "--notes") opts.notes = argv[++i] ?? "";
     else if (arg === "--notes-file") opts.notesFile = argv[++i] ?? "";
     else if (!arg.startsWith("-") && !opts.version) opts.version = arg;
     else throw new Error(`Unknown or unexpected argument: ${arg}`);
   }
   return opts;
+}
+
+function readChangelog(rootDir) {
+  const changelogPath = path.join(rootDir, "CHANGELOG.md");
+  if (!fs.existsSync(changelogPath)) throw new Error("CHANGELOG.md is missing");
+  return fs.readFileSync(changelogPath, "utf8");
+}
+
+function requireSummary(section, opts, where) {
+  if (opts.allowNoSummary || splitSummary(section).summary) return;
+  throw new Error(
+    `${where} has no summary paragraph. Add 1-3 sentences above the first '###' subsection ` +
+      "describing what changed for users, or pass --allow-no-summary.",
+  );
+}
+
+function releaseNotesFor(rootDir, opts, section) {
+  if (opts.notesFile) return fs.readFileSync(path.resolve(rootDir, opts.notesFile), "utf8");
+  if (opts.notes !== null) return opts.notes;
+  return composeReleaseBody({ version: opts.version, section, compareUrl: compareUrlFor(rootDir, opts.version) });
+}
+
+/** Step 1 of the PR flow: release commit on a branch plus pull request. */
+async function runPr(rootDir, opts) {
+  const tagName = `v${opts.version}`;
+  const branch = currentBranch(rootDir);
+  if (branch === opts.base || branch === "HEAD") {
+    throw new Error(`Run --pr on a release branch, not '${branch}' (e.g. git switch -c release/${tagName}).`);
+  }
+  if (tagExists(rootDir, tagName)) throw new Error(`Tag ${tagName} already exists.`);
+  const changelog = readChangelog(rootDir);
+  const unreleased = extractChangelogSection(changelog, "Unreleased");
+  if (!unreleased) throw new Error("[Unreleased] section in CHANGELOG.md is empty. Add entries before releasing.");
+  requireSummary(unreleased, opts, "[Unreleased]");
+
+  const changes = computeVersionChanges(rootDir, opts.version);
+  const rotated = rotateChangelog(changelog, opts.version, {
+    repoUrl: resolveRepoUrl(rootDir),
+    prevTag: resolvePreviousTag(rootDir),
+  });
+  changes["CHANGELOG.md"] = rotated.content;
+  const title = `📦 ci: release ${tagName}`;
+
+  for (const rel of Object.keys(changes)) console.log(`${opts.dryRun ? "Would update" : "Updating"} ${rel}`);
+  if (opts.dryRun) {
+    const body = composeReleaseBody({
+      version: opts.version,
+      section: unreleased,
+      compareUrl: compareUrlFor(rootDir, opts.version),
+      checks: opts.skipChecks ? [] : CHECK_STEPS.map(([cmd, args]) => [cmd, ...args].join(" ")),
+      footer: opts.footer,
+    });
+    console.log(`\nWould commit '${title}' on '${branch}', push it, and open a PR to '${opts.base}':\n`);
+    console.log(body.trimEnd());
+    return 0;
+  }
+
+  const checks = opts.skipChecks ? [] : runChecks(rootDir);
+  for (const [rel, content] of Object.entries(changes)) fs.writeFileSync(path.join(rootDir, rel), content, "utf8");
+  execFileSync("git", ["add", ...Object.keys(changes)], { cwd: rootDir, stdio: "inherit" });
+  execFileSync("git", ["commit", "-m", title], { cwd: rootDir, stdio: "inherit" });
+
+  if (!(await confirm(`Push '${branch}' to origin and open a PR to '${opts.base}'?`, opts.yes))) {
+    console.log("Committed locally; stopped before pushing.");
+    return 0;
+  }
+  execFileSync("git", ["push", "-u", "origin", branch], { cwd: rootDir, stdio: "inherit" });
+  const body = composeReleaseBody({
+    version: opts.version,
+    section: unreleased,
+    compareUrl: compareUrlFor(rootDir, opts.version),
+    checks,
+    footer: opts.footer,
+  });
+  withTempFile(`pr-${opts.version}`, body, (file) =>
+    execFileSync(
+      "gh",
+      ["pr", "create", "--base", opts.base, "--head", branch, "--title", title, "--body-file", file],
+      { cwd: rootDir, stdio: "inherit" },
+    ),
+  );
+  console.log(`\nAfter the PR is merged: git switch ${opts.base} && git pull --ff-only && node tools/release-helper.mjs ${opts.version} --publish`);
+  return 0;
+}
+
+/** Step 2 of the PR flow: tag the merged release on the base branch and publish the GitHub release. */
+async function runPublish(rootDir, opts) {
+  const tagName = `v${opts.version}`;
+  const branch = currentBranch(rootDir);
+  if (branch !== opts.base) throw new Error(`Run --publish on '${opts.base}' after merging the release PR (now on '${branch}').`);
+  if (git(rootDir, ["status", "--porcelain", "--untracked-files=no"])) throw new Error("Working tree has uncommitted changes.");
+  const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8"));
+  if (pkg.version !== opts.version) {
+    throw new Error(`package.json is at ${pkg.version}, not ${opts.version}. Is the release PR merged and pulled?`);
+  }
+  if (tagExists(rootDir, tagName)) throw new Error(`Tag ${tagName} already exists.`);
+  const section = extractChangelogSection(readChangelog(rootDir), opts.version);
+  if (!section) throw new Error(`CHANGELOG.md has no [${opts.version}] section.`);
+  requireSummary(section, opts, `[${opts.version}]`);
+  const notes = releaseNotesFor(rootDir, opts, section);
+
+  if (opts.dryRun) {
+    console.log(`Would tag ${tagName} on ${git(rootDir, ["rev-parse", "--short", "HEAD"])}, push it, and create the GitHub release:\n`);
+    console.log(notes.trimEnd());
+    return 0;
+  }
+  if (!(await confirm(`Create annotated tag '${tagName}', push it, and publish the GitHub release?`, opts.yes))) {
+    console.log("Aborted before tagging.");
+    return 0;
+  }
+  execFileSync("git", ["tag", "-a", tagName, "-m", tagName], { cwd: rootDir, stdio: "inherit" });
+  execFileSync("git", ["push", "origin", tagName], { cwd: rootDir, stdio: "inherit" });
+  withTempFile(`release-${opts.version}`, notes, (file) =>
+    execFileSync("gh", ["release", "create", tagName, "--title", tagName, "--notes-file", file], {
+      cwd: rootDir,
+      stdio: "inherit",
+    }),
+  );
+  return 0;
 }
 
 async function runCli(argv) {
@@ -248,28 +493,48 @@ async function runCli(argv) {
     console.error("Version must be X.Y.Z without leading zeros.");
     return 1;
   }
-  if (opts.release && opts.snapshot) {
-    console.error("--release and --snapshot cannot be combined.");
+  const modes = [opts.release, opts.pr, opts.publish, opts.printNotes].filter(Boolean).length;
+  if (modes > 1) {
+    console.error("--release, --pr, --publish and --print-notes cannot be combined.");
+    return 1;
+  }
+  if (opts.snapshot && modes > 0) {
+    console.error("--snapshot only applies to a plain version bump.");
     return 1;
   }
   if (opts.ghRelease && !opts.release) {
-    console.error("--gh-release requires --release.");
+    console.error("--gh-release requires --release (--publish always creates the GitHub release).");
+    return 1;
+  }
+
+  try {
+    if (opts.printNotes) {
+      const changelog = readChangelog(rootDir);
+      const section = extractChangelogSection(changelog, opts.version) ?? extractChangelogSection(changelog, "Unreleased");
+      if (!section) throw new Error(`CHANGELOG.md has neither [${opts.version}] nor entries under [Unreleased].`);
+      console.log(composeReleaseBody({ version: opts.version, section, compareUrl: compareUrlFor(rootDir, opts.version) }).trimEnd());
+      return 0;
+    }
+    if (opts.pr) return await runPr(rootDir, opts);
+    if (opts.publish) return await runPublish(rootDir, opts);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
     return 1;
   }
 
   let changes;
-  let releaseNotes = "";
+  let section = "";
   try {
     changes = computeVersionChanges(rootDir, opts.version, { snapshot: opts.snapshot });
     if (opts.release) {
-      const changelogPath = path.join(rootDir, "CHANGELOG.md");
-      if (!fs.existsSync(changelogPath)) throw new Error("CHANGELOG.md is missing");
-      const rotated = rotateChangelog(fs.readFileSync(changelogPath, "utf8"), opts.version, {
+      const changelog = readChangelog(rootDir);
+      const rotated = rotateChangelog(changelog, opts.version, {
         repoUrl: resolveRepoUrl(rootDir),
         prevTag: resolvePreviousTag(rootDir),
       });
       changes["CHANGELOG.md"] = rotated.content;
-      releaseNotes = rotated.releaseNotes;
+      section = rotated.releaseNotes.trimEnd();
+      if (opts.ghRelease) requireSummary(section, opts, "[Unreleased]");
     }
   } catch (err) {
     console.error(err.message);
@@ -281,7 +546,7 @@ async function runCli(argv) {
   }
   if (opts.dryRun) {
     if (opts.release) {
-      console.log("\nRelease notes preview:\n" + releaseNotes.trimEnd());
+      console.log("\nRelease notes preview:\n" + releaseNotesFor(rootDir, opts, section).trimEnd());
     }
     return 0;
   }
@@ -302,14 +567,9 @@ async function runCli(argv) {
   execFileSync("git", ["add", ...Object.keys(changes)], { cwd: rootDir, stdio: "inherit" });
   execFileSync("git", ["commit", "-m", `📦 ci: release ${tagName}`], { cwd: rootDir, stdio: "inherit" });
 
-  if (!opts.yes) {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question(`Create annotated tag '${tagName}' and push to origin? [y/N]: `);
-    rl.close();
-    if (answer.trim().toLowerCase() !== "y") {
-      console.log("Aborted before tagging/pushing.");
-      return 0;
-    }
+  if (!(await confirm(`Create annotated tag '${tagName}' and push to origin?`, opts.yes))) {
+    console.log("Aborted before tagging/pushing.");
+    return 0;
   }
 
   execFileSync("git", ["tag", "-a", tagName, "-m", tagName], { cwd: rootDir, stdio: "inherit" });
@@ -317,20 +577,13 @@ async function runCli(argv) {
   execFileSync("git", ["push", "origin", tagName], { cwd: rootDir, stdio: "inherit" });
 
   if (opts.ghRelease) {
-    const notesText = opts.notesFile
-      ? fs.readFileSync(path.resolve(rootDir, opts.notesFile), "utf8")
-      : (opts.notes ?? releaseNotes);
-    const tmpFile = path.join(os.tmpdir(), `paseo-openspec-release-${opts.version}-${process.pid}.md`);
-    try {
-      fs.writeFileSync(tmpFile, notesText, "utf8");
-      execFileSync(
-        "gh",
-        ["release", "create", tagName, "--title", tagName, "--notes-file", tmpFile],
-        { cwd: rootDir, stdio: "inherit" },
-      );
-    } finally {
-      fs.rmSync(tmpFile, { force: true });
-    }
+    const notes = releaseNotesFor(rootDir, opts, section);
+    withTempFile(`release-${opts.version}`, notes, (file) =>
+      execFileSync("gh", ["release", "create", tagName, "--title", tagName, "--notes-file", file], {
+        cwd: rootDir,
+        stdio: "inherit",
+      }),
+    );
   }
 
   return 0;

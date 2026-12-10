@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { type PluginWorkspacePanelProps, useTabState } from "@getpaseo/plugin/client";
 import { TextInput } from "@getpaseo/plugin/client/ui";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
 import { type GraphNodeRef } from "../shared/graph";
@@ -13,7 +13,8 @@ import { GraphView } from "./graph";
 import { type PanelView, publishPanelNav, subscribePanelNav } from "./nav";
 import { Overview } from "./overview";
 import { makeStyles, type Styles, type Theme } from "./styles";
-import { Validation } from "./validation";
+import { baseName, normalizePath } from "../shared/worktrees";
+import { WorktreeMatrix, WorktreeSwitcher, useProjectWorktrees, useWorktreeEntries } from "./worktrees";
 
 export const PANEL_ID = "openspec";
 export const EXPLORER_PANEL_ID = "openspec-explorer";
@@ -24,12 +25,12 @@ const VIEWS: readonly { id: PanelView; label: string; icon: string }[] = [
   { id: "changes", label: "Changes", icon: "ListChecks" },
   { id: "graph", label: "Graph", icon: "GitBranch" },
   { id: "archive", label: "Archive", icon: "Archive" },
-  { id: "validation", label: "Validation", icon: "ShieldCheck" },
 ];
 const isListView = (v: PanelView): v is ListView => v === "specs" || v === "changes" || v === "archive";
 
-// `.catch` maps a view persisted by an older version (e.g. the removed "timeline") to the overview.
-const viewSchema = z.enum(["overview", "specs", "changes", "graph", "archive", "validation"]).catch("overview");
+// `.catch` maps a view persisted by an older version (e.g. the removed "timeline" or "validation")
+// to the overview. "worktrees" is the comparison opened from the worktree switcher, not a tab.
+const viewSchema = z.enum(["overview", "specs", "changes", "graph", "worktrees", "archive"]).catch("overview");
 const selectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("spec"), cwd: z.string(), id: z.string() }),
   z.object({ kind: z.literal("change"), cwd: z.string(), id: z.string(), archived: z.boolean() }),
@@ -43,9 +44,11 @@ const tabStateSchema = z.object({
   selection: selectionSchema.nullable(),
   source: z.boolean(),
   graphFocus: graphFocusSchema.nullable().catch(null),
+  /** Directory of another worktree the panel shows; null for the workspace's own directory. */
+  worktree: z.string().nullable().catch(null).default(null),
 });
 type TabState = z.infer<typeof tabStateSchema>;
-const DEFAULT_TAB_STATE: TabState = { view: "overview", selection: null, source: false, graphFocus: null };
+const DEFAULT_TAB_STATE: TabState = { view: "overview", selection: null, source: false, graphFocus: null, worktree: null };
 
 const WIDE_MIN = 900;
 const LIST_WIDTH = 400;
@@ -109,15 +112,18 @@ function RefreshButton({ cwd, styles }: { cwd: string | null; styles: Styles }) 
   );
 }
 
-function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
+function WorkspaceStatusView({ cwd, state, styles, onLayout, header }: {
   cwd: string | null;
   state: Exclude<WorkspaceOpenSpecState, { status: "ready" }>;
   styles: Styles;
   onLayout?: (event: LayoutChangeEvent) => void;
+  /** Worktree switcher, so a worktree without openspec/ does not trap the panel. */
+  header?: ReactNode;
 }) {
   return (
     <View style={styles.root} onLayout={onLayout}>
       {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
+      {header}
       {state.status === "error" ? (
         <View style={{ padding: 16 }}>
           <View style={styles.card}>
@@ -133,7 +139,7 @@ function WorkspaceStatusView({ cwd, state, styles, onLayout }: {
           <Text style={styles.muted}>
             {state.status === "loading"
               ? "Scanning workspace…"
-              : "No openspec/ directory in this workspace."}
+              : `No openspec/ directory in ${state.label}.`}
           </Text>
           {state.status === "missing" ? (
             <View style={{ marginTop: 12 }}>
@@ -236,16 +242,87 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
           view: target.view,
           selection: target.selection,
           graphFocus: target.graphFocus ?? null,
+          // Explorer targets always point into the workspace's own directory.
+          worktree: null,
         });
       }),
     [workspaceId, setTabState],
   );
 
+  const worktrees = useProjectWorktrees(workspaceId);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const comparing = tabState.view === "worktrees" && worktrees.available;
+  const { probes, entries: worktreeEntries } = useWorktreeEntries(worktrees, workspaceId, switcherOpen || comparing);
+
+  // The persisted worktree only counts while it is still a known worktree of this project.
+  const persistedWorktree = tabState.worktree;
+  const persistedKey = persistedWorktree ? normalizePath(persistedWorktree) : null;
+  const viewedWorktree =
+    persistedWorktree &&
+    worktrees.mode !== "off" &&
+    persistedKey !== worktrees.ownDirectory &&
+    (worktrees.loading || worktrees.directories.has(persistedKey as string))
+      ? persistedWorktree
+      : null;
+  const override = useMemo(() => {
+    if (!viewedWorktree) return null;
+    const key = normalizePath(viewedWorktree);
+    const entry = worktreeEntries.find((e) => normalizePath(e.cwd) === key);
+    return { cwd: viewedWorktree, label: entry?.label ?? baseName(viewedWorktree) };
+  }, [viewedWorktree, worktreeEntries]);
+
+  const switchWorktree = useCallback(
+    (next: string | null) => {
+      const current = tabStateRef.current;
+      setSwitcherOpen(false);
+      setTabState({
+        ...current,
+        worktree: next,
+        view: current.view === "worktrees" ? "overview" : current.view,
+        selection: null,
+        graphFocus: null,
+      });
+    },
+    [setTabState],
+  );
+
+  const openComparison = useCallback(() => {
+    setSwitcherOpen(false);
+    setTabState({ ...tabStateRef.current, view: "worktrees", selection: null });
+  }, [setTabState]);
+
+  const pickFromComparison = useCallback(
+    (entry: { cwd: string; current: boolean }, change: { id: string; archived: boolean }) => {
+      setTabState({
+        ...tabStateRef.current,
+        worktree: entry.current ? null : entry.cwd,
+        view: change.archived ? "archive" : "changes",
+        selection: { kind: "change", cwd: entry.cwd, id: change.id, archived: change.archived },
+        graphFocus: null,
+      });
+    },
+    [setTabState],
+  );
+
   const [query, setQuery] = useState("");
-  const { cwd, state } = useWorkspaceOpenSpec(workspaceId);
+  const { cwd, state } = useWorkspaceOpenSpec(workspaceId, override);
   const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
 
-  const view = tabState.view;
+  // The comparison falls back to the overview once there is nothing to compare (setting or worktrees).
+  const view: PanelView = tabState.view === "worktrees" && !comparing && !worktrees.loading ? "overview" : tabState.view;
+
+  const switcher = worktrees.available ? (
+    <WorktreeSwitcher
+      entries={worktreeEntries}
+      viewedCwd={viewedWorktree}
+      open={switcherOpen}
+      onToggle={() => setSwitcherOpen((o) => !o)}
+      onSwitch={switchWorktree}
+      onCompare={openComparison}
+      theme={theme}
+      styles={styles}
+    />
+  ) : null;
   const selection =
     state.status === "ready" && tabState.selection && tabState.selection.cwd === state.data.cwd
       ? tabState.selection
@@ -294,7 +371,20 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
   }, [setTabState, tabState]);
 
   if (state.status !== "ready") {
-    return <WorkspaceStatusView cwd={cwd} state={state} styles={styles} onLayout={handleLayout} />;
+    return (
+      <WorkspaceStatusView
+        cwd={cwd}
+        state={state}
+        styles={styles}
+        onLayout={handleLayout}
+        header={
+          <>
+            {probes}
+            {switcher}
+          </>
+        }
+      />
+    );
   }
 
   const searchBar = isListView(view) ? (
@@ -365,8 +455,18 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
         styles={styles}
       />
     );
-  } else if (view === "validation") {
-    content = <Validation entries={entries} styles={styles} />;
+  } else if (view === "worktrees") {
+    content = (
+      <WorktreeMatrix
+        entries={worktreeEntries}
+        viewedCwd={viewedWorktree}
+        compact={layout.compact}
+        theme={theme}
+        styles={styles}
+        onPick={pickFromComparison}
+        onClose={() => openView("overview")}
+      />
+    );
   } else if (wide) {
     content = (
       <View style={{ flex: 1, flexDirection: "row" }}>
@@ -384,6 +484,8 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
   return (
     <View style={styles.root} onLayout={handleLayout}>
       {cwd ? <WorkspaceWatch cwd={cwd} /> : null}
+      {probes}
+      {showToolbar ? switcher : null}
       {showToolbar ? (
         <View style={[styles.row, { paddingRight: 12 }]}>
           <View style={{ flex: 1 }}>

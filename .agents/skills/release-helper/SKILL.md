@@ -7,6 +7,8 @@ description: Synchronize paseo-openspec versions, rotate CHANGELOG.md, and prepa
 
 Manage version bumps and releases for `paseo-openspec` using `node tools/release-helper.mjs`. Never bump versions, commit, tag, push, or publish a GitHub release without explicit user authorization.
 
+This skill covers the direct flow (release commit pushed to `main`). For a release through a pull request, use the `release-pr` skill (`--pr`, then `--publish` after the merge). Both flows need a 1–3 sentence summary paragraph at the top of `## [Unreleased]`; it becomes the `## Summary` of the generated notes. Preview the notes with `node tools/release-helper.mjs <X.Y.Z> --print-notes`.
+
 ## 1. Inspect Current State
 
 - Read `package.json` (`version`), `package-lock.json` (`version` & `packages[""].version`), `paseo-plugin.json` (`requirements.paseo`), `CHANGELOG.md` (`## [Unreleased]`), and latest tag (`git describe --tags --abbrev=0`).

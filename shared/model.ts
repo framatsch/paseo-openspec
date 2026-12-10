@@ -124,11 +124,23 @@ export const changeDoc = z.object({
 });
 export type ChangeDoc = z.infer<typeof changeDoc>;
 
-export const validationResult = z.object({
-  available: z.boolean(),
-  exitCode: z.number().nullable(),
-  /** Parsed `openspec validate --all --json` output; shape not yet mapped (see TODO). */
-  report: z.unknown(),
-  stderr: z.string(),
+/** One entry of `git worktree list` (bare and prunable entries are dropped). */
+export const gitWorktree = z.object({
+  /** Absolute worktree directory as git reports it. */
+  path: z.string(),
+  /** Short branch name, null when HEAD is detached. */
+  branch: z.string().nullable(),
+  head: z.string().nullable(),
+  /** The main worktree (first entry of the list). */
+  main: z.boolean(),
+  locked: z.boolean(),
 });
-export type ValidationResult = z.infer<typeof validationResult>;
+export type GitWorktree = z.infer<typeof gitWorktree>;
+
+export const worktreeList = z.object({
+  /** False when git is not installed on the daemon host. */
+  available: z.boolean(),
+  /** Empty when the workspace is not inside a git repository. */
+  worktrees: z.array(gitWorktree),
+});
+export type WorktreeList = z.infer<typeof worktreeList>;
