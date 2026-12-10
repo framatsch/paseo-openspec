@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- [docs] The `release-pr` skill covers submitting a new version to the Paseo plugin registry (issue in `getpaseo/plugins` with tag, commit, change notes, and data-access changes).
+
 ## [0.8.0] - 2026-12-10
 
 Projects with several git worktrees can now switch the whole OpenSpec panel between them, including worktrees created outside Paseo, and compare which changes are active where and how far their tasks are. A new settings screen controls which worktrees are offered. The Validation tab, which only showed raw CLI output, has been removed.
