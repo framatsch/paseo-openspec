@@ -1,6 +1,6 @@
 ---
 name: release-pr
-description: Release paseo-openspec through a pull request - write the changelog summary, commit the work on a release branch, open a PR whose body holds the summary and changelog for the new version, then tag and publish the GitHub release after the merge. Only with explicit authorization.
+description: Release paseo-openspec through a pull request - write the changelog summary, commit the work on a release branch, open a PR whose body holds the summary and changelog for the new version, tag and publish the GitHub release after the merge, and submit the update to the Paseo plugin registry. Only with explicit authorization.
 ---
 
 # Release via Pull Request
@@ -104,6 +104,53 @@ node tools/release-helper.mjs <X.Y.Z> --publish --yes
 `--publish` checks that `main` is clean and `package.json` is at `X.Y.Z`, creates the annotated tag `vX.Y.Z` on `HEAD`, pushes the tag, and runs `gh release create` with notes built from the `[X.Y.Z]` changelog section (summary, entries, compare link).
 
 If Paseo tests against a `git:` installation afterwards: `paseo plugin update openspec-viewer && paseo plugin ls`.
+
+## 7. Submit the update to the Paseo plugin registry (authorized)
+
+The listing `framatsch/openspec-viewer` is installed from a Git source, and the registry does not follow Git tags on its own: every new version needs its own submission. A submission is an issue in `getpaseo/plugins`; a GitHub Action labels it `submission` and `paseo-bot` opens a review PR (`submit/issue-<n>`), which a reviewer merges. Users with the registry install receive the version only after that merge.
+
+This publishes text on a public repository outside this project, so show the draft to the user and get explicit approval first.
+
+1. Resolve the release commit (the tag may point at a merge commit): `git rev-parse v<X.Y.Z>^{commit}`.
+2. Look at the previous submission for the format: `gh issue list -R getpaseo/plugins --author @me --state all --limit 3`.
+3. Write the body to a temp file, following the issue form `submit-plugin.yml` (headings must match):
+
+   ```markdown
+   ### Source
+
+   https://github.com/framatsch/paseo-openspec
+   tag: v<X.Y.Z>
+   commit: <full sha>
+
+   ### Categories
+
+   - [ ] Daemon management
+   - [ ] Themes
+   - [ ] Providers
+   - [ ] Orchestration
+   - [ ] Git
+   - [X] Workspaces
+   - [ ] Sidebar
+   - [ ] Extras
+   - [X] Utils
+
+   ### Notes
+
+   Update for existing listing `framatsch/openspec-viewer` (`v<prev>` → `v<X.Y.Z>`).
+   - <2–4 bullets from the changelog summary and entries, user perspective>
+   - Data access: <only if it changed — new files read, commands run, network; reviewers check this against the review policy>
+   Screenshot: https://raw.githubusercontent.com/framatsch/paseo-openspec/<full sha>/assets/paseo-openspec.png
+   ```
+
+4. Create it with the plugin name as title, then delete the temp file:
+
+   ```bash
+   gh issue create -R getpaseo/plugins --title "OpenSpec Viewer" --body-file <file>
+   ```
+
+5. Report the issue URL. A minute later, check that the label was applied and the review PR exists: `gh issue view <n> -R getpaseo/plugins --json labels,state` and `gh pr list -R getpaseo/plugins --search "submit/issue-<n>"`. Answer reviewer requests on that PR, not with a new issue.
+
+Rules: no `paseo plugin add` / `npm install` commands in the notes, no "spek", and mention any change in data access or executed commands, even when it reduces access.
 
 ## Failure handling
 

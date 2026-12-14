@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -195,4 +195,128 @@ test("numbered requirement headings parse with scenarios and lossless coverage",
   assert.deepEqual(doc.warnings, []);
   assert.equal(doc.otherSections[0].heading, "Technical Design");
   assert.deepEqual(checkCoverage(doc), []);
+});
+
+test("symlinks at openspec root are refused by scan, readSpec, and readChange", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "paseo-openspec-symroot-"));
+  try {
+    const outside = path.join(tmp, "outside");
+    const cwd = path.join(tmp, "workspace");
+    await mkdir(path.join(outside, "specs", "auth"), { recursive: true });
+    await mkdir(path.join(outside, "changes", "add-sso"), { recursive: true });
+    await writeFile(path.join(outside, "specs", "auth", "spec.md"), "# Auth\n\n## Requirements\n");
+    await writeFile(path.join(outside, "changes", "add-sso", "proposal.md"), "# Proposal\n");
+    await mkdir(cwd, { recursive: true });
+    await symlink(outside, path.join(cwd, "openspec"));
+
+    assert.deepEqual(await scan(cwd), { root: null, specs: [], changes: [] });
+    await assert.rejects(readSpec(cwd, "auth"), /No openspec directory/);
+    await assert.rejects(readChange(cwd, "add-sso", false), /No openspec directory/);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("symlinks inside specs, changes, archive, artifacts, and meta are ignored and refused", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "paseo-openspec-symlinks-"));
+  try {
+    const outside = path.join(tmp, "outside");
+    const cwd = path.join(tmp, "workspace");
+    const root = path.join(cwd, "openspec");
+    await mkdir(path.join(outside, "specs", "auth"), { recursive: true });
+    await writeFile(path.join(outside, "secret.md"), "# Secret\n\n## Requirements\n");
+    await writeFile(path.join(outside, "meta.yaml"), "schema: secret\n");
+    await writeFile(path.join(outside, "specs", "auth", "spec.md"), "## ADDED Requirements\n");
+
+    await mkdir(path.join(root, "specs", "real"), { recursive: true });
+    await writeFile(path.join(root, "specs", "real", "spec.md"), "# Real\n\n## Requirements\n");
+    await symlink(outside, path.join(root, "specs", "linked-dir"));
+
+    await mkdir(path.join(root, "specs", "linked-spec"), { recursive: true });
+    await symlink(path.join(outside, "secret.md"), path.join(root, "specs", "linked-spec", "spec.md"));
+
+    await mkdir(path.join(root, "specs", "linked-id"), { recursive: true });
+    await symlink(path.join(outside, "secret.md"), path.join(root, "specs", "linked-id", "linked-id.md"));
+
+    await mkdir(path.join(root, "specs", "linked-fallback"), { recursive: true });
+    await symlink(path.join(outside, "secret.md"), path.join(root, "specs", "linked-fallback", "notes.md"));
+
+    await mkdir(path.join(root, "specs", "linked-intra"), { recursive: true });
+    await symlink(path.join("..", "real", "spec.md"), path.join(root, "specs", "linked-intra", "spec.md"));
+
+    await mkdir(path.join(root, "changes", "archive"), { recursive: true });
+    await symlink(outside, path.join(root, "changes", "linked-change"));
+    await symlink(outside, path.join(root, "changes", "archive", "2026-10-01-linked"));
+
+    const realChange = path.join(root, "changes", "real-change");
+    await mkdir(path.join(realChange, "specs"), { recursive: true });
+    await writeFile(path.join(realChange, "proposal.md"), "## Why\nKeep real files.\n");
+    await symlink(path.join(outside, "secret.md"), path.join(realChange, "design.md"));
+    await symlink(path.join(outside, "meta.yaml"), path.join(realChange, ".openspec.yaml"));
+    await symlink(path.join(outside, "specs", "auth"), path.join(realChange, "specs", "auth"));
+
+    const result = await scan(cwd);
+    assert.deepEqual(
+      result.specs.map((s) => s.id),
+      ["real"],
+    );
+    assert.deepEqual(
+      result.changes.map((c) => c.id),
+      ["real-change"],
+    );
+
+    assert.equal((await readSpec(cwd, "real")).title, "Real");
+    await assert.rejects(readSpec(cwd, "linked-dir"));
+    await assert.rejects(readSpec(cwd, "linked-spec"));
+    await assert.rejects(readSpec(cwd, "linked-id"));
+    await assert.rejects(readSpec(cwd, "linked-fallback"));
+    await assert.rejects(readSpec(cwd, "linked-intra"));
+
+    await assert.rejects(readChange(cwd, "linked-change", false));
+    await assert.rejects(readChange(cwd, "2026-10-01-linked", true));
+
+    const loaded = await readChange(cwd, "real-change", false);
+    assert.deepEqual(
+      loaded.artifacts.map((a) => a.path),
+      ["proposal.md"],
+    );
+    assert.equal(loaded.meta, null);
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test("symlinked intermediate containers (specs, changes, archive) are refused", async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), "paseo-openspec-symcontainer-"));
+  try {
+    const outside = path.join(tmp, "outside");
+    const cwd = path.join(tmp, "workspace");
+    const root = path.join(cwd, "openspec");
+    await mkdir(path.join(outside, "specs", "auth"), { recursive: true });
+    await writeFile(path.join(outside, "specs", "auth", "spec.md"), "# Auth\n\n## Requirements\n");
+    await mkdir(path.join(outside, "changes", "add-sso"), { recursive: true });
+    await writeFile(path.join(outside, "changes", "add-sso", "proposal.md"), "# Proposal\n");
+    await mkdir(path.join(outside, "archive", "2026-10-01-old"), { recursive: true });
+    await writeFile(path.join(outside, "archive", "2026-10-01-old", "proposal.md"), "# Old\n");
+
+    await mkdir(root, { recursive: true });
+    await symlink(path.join(outside, "specs"), path.join(root, "specs"));
+    await symlink(path.join(outside, "changes"), path.join(root, "changes"));
+
+    let result = await scan(cwd);
+    assert.deepEqual(result.specs, []);
+    assert.deepEqual(result.changes, []);
+    await assert.rejects(readSpec(cwd, "auth"));
+    await assert.rejects(readChange(cwd, "add-sso", false));
+
+    await rm(path.join(root, "changes"));
+    await mkdir(path.join(root, "changes"), { recursive: true });
+    await symlink(path.join(outside, "archive"), path.join(root, "changes", "archive"));
+
+    result = await scan(cwd);
+    assert.deepEqual(result.changes, []);
+    await assert.rejects(readChange(cwd, "2026-10-01-old", true));
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 });

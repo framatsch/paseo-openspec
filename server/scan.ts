@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { readdir, readFile, stat } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, open, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import type {
   Artifact,
@@ -15,33 +16,104 @@ import { parseSpec, parseTasks } from "./parse";
 const ARCHIVE = "archive";
 const META_FILE = ".openspec.yaml";
 
-async function isDir(p: string): Promise<boolean> {
-  return stat(p).then((s) => s.isDirectory(), () => false);
+const NOFOLLOW_READ = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+
+function isWithin(parent: string, target: string, allowEqual: boolean): boolean {
+  const rel = path.relative(parent, target);
+  if (rel === "") return allowEqual;
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
 }
 
-async function isFile(p: string): Promise<boolean> {
-  return stat(p).then((s) => s.isFile(), () => false);
+async function isRealDir(p: string): Promise<boolean> {
+  return lstat(p).then((s) => s.isDirectory(), () => false);
 }
 
-async function resolveSpecFile(dir: string, id: string): Promise<string | null> {
+async function assertSafePath(root: string, target: string, kind: "dir" | "file"): Promise<void> {
+  const rootStat = await lstat(root);
+  if (!rootStat.isDirectory()) {
+    throw new Error(`Invalid openspec root: ${root}`);
+  }
+  const rel = path.relative(root, target);
+  if (rel === "") {
+    if (kind !== "dir") throw new Error(`Expected file path inside root: ${target}`);
+  } else if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    throw new Error(`Path escapes openspec root: ${target}`);
+  } else {
+    const segments = rel.split(path.sep);
+    let current = root;
+    for (let i = 0; i < segments.length; i += 1) {
+      current = path.join(current, segments[i]);
+      const st = await lstat(current);
+      const isLeafFile = kind === "file" && i === segments.length - 1;
+      if (isLeafFile ? !st.isFile() : !st.isDirectory()) {
+        throw new Error(`Unsafe or symlinked path component: ${current}`);
+      }
+    }
+  }
+  const [rootReal, targetReal] = await Promise.all([realpath(root), realpath(target)]);
+  if (!isWithin(rootReal, targetReal, kind === "dir")) {
+    throw new Error(`Resolved path escapes openspec root: ${target}`);
+  }
+}
+
+async function isSafeDir(root: string, target: string): Promise<boolean> {
+  return assertSafePath(root, target, "dir").then(() => true, () => false);
+}
+
+async function isSafeFile(root: string, target: string): Promise<boolean> {
+  return assertSafePath(root, target, "file").then(() => true, () => false);
+}
+
+async function readSafeFile(root: string, filePath: string): Promise<string> {
+  await assertSafePath(root, filePath, "file");
+  const handle = await open(filePath, NOFOLLOW_READ);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) {
+      throw new Error(`Refused non-regular file: ${filePath}`);
+    }
+    return await handle.readFile({ encoding: "utf8" });
+  } finally {
+    await handle.close();
+  }
+}
+
+async function resolveSpecFile(root: string, dir: string, id: string): Promise<string | null> {
+  if (!(await isSafeDir(root, dir))) return null;
   const preferred = [path.join(dir, "spec.md"), path.join(dir, `${id}.md`)];
   for (const candidate of preferred) {
-    if (await isFile(candidate)) return candidate;
+    if (await isSafeFile(root, candidate)) return candidate;
   }
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   const markdowns = entries
-    .filter((e) => e.isFile() && !e.name.startsWith(".") && path.extname(e.name).toLowerCase() === ".md")
+    .filter(
+      (e) =>
+        !e.isSymbolicLink() &&
+        e.isFile() &&
+        !e.name.startsWith(".") &&
+        path.extname(e.name).toLowerCase() === ".md",
+    )
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b));
-  return markdowns.length > 0 ? path.join(dir, markdowns[0]) : null;
+  for (const name of markdowns) {
+    const candidate = path.join(dir, name);
+    if (await isSafeFile(root, candidate)) return candidate;
+  }
+  return null;
 }
 
-async function subdirs(p: string): Promise<string[]> {
+async function subdirs(root: string, p: string): Promise<string[]> {
+  if (!(await isSafeDir(root, p))) return [];
   const entries = await readdir(p, { withFileTypes: true }).catch(() => []);
-  return entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+  const candidates = entries
+    .filter((e) => !e.isSymbolicLink() && e.isDirectory() && !e.name.startsWith("."))
     .map((e) => e.name)
     .sort((a, b) => a.localeCompare(b));
+  const safe: string[] = [];
+  for (const name of candidates) {
+    if (await isSafeDir(root, path.join(p, name))) safe.push(name);
+  }
+  return safe;
 }
 
 /** Joins one directory entry name to `parent`; refuses separators, `.` and `..`. */
@@ -54,7 +126,7 @@ function child(parent: string, id: string): string {
 
 export async function findRoot(cwd: string): Promise<string | null> {
   const root = path.resolve(cwd, "openspec");
-  return (await isDir(root)) ? root : null;
+  return (await isRealDir(root)) ? root : null;
 }
 
 async function requireRoot(cwd: string): Promise<string> {
@@ -66,21 +138,26 @@ async function requireRoot(cwd: string): Promise<string> {
 export async function readSpec(cwd: string, id: string): Promise<SpecDoc> {
   const root = await requireRoot(cwd);
   const dir = child(path.join(root, "specs"), id);
-  const file = await resolveSpecFile(dir, id);
+  const file = await resolveSpecFile(root, dir, id);
   if (!file) throw new Error(`No spec markdown file found in openspec/specs/${id}`);
-  const raw = await readFile(file, "utf8");
+  const raw = await readSafeFile(root, file);
   return parseSpec(raw);
 }
 
-/** Lists files below `dir`, relative to it, skipping dot-directories. */
-async function walk(dir: string, prefix = ""): Promise<string[]> {
+/** Lists files below `dir`, relative to it, skipping dot-directories and symlinks. */
+async function walk(root: string, dir: string, prefix = ""): Promise<string[]> {
+  if (!(await isSafeDir(root, dir))) return [];
   const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
   const out: string[] = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.isSymbolicLink()) continue;
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!entry.name.startsWith(".")) out.push(...(await walk(path.join(dir, entry.name), rel)));
-    } else if (entry.isFile() && entry.name !== META_FILE) {
+      if (!entry.name.startsWith(".") && (await isSafeDir(root, full))) {
+        out.push(...(await walk(root, full, rel)));
+      }
+    } else if (entry.isFile() && entry.name !== META_FILE && (await isSafeFile(root, full))) {
       out.push(rel);
     }
   }
@@ -98,11 +175,11 @@ function artifactRank(rel: string): number {
   return rel.startsWith("specs/") ? KNOWN_ORDER.length : KNOWN_ORDER.length + 1;
 }
 
-async function loadArtifact(dir: string, rel: string): Promise<Artifact | null> {
+async function loadArtifact(root: string, dir: string, rel: string): Promise<Artifact | null> {
   const ext = path.extname(rel).toLowerCase();
   const isMarkdown = ext === ".md";
   if (!isMarkdown && !DATA_LANG[ext]) return null;
-  const raw = await readFile(path.join(dir, rel), "utf8");
+  const raw = await readSafeFile(root, path.join(dir, rel));
   const delta = /^specs\/([^/]+)\/([^/]+)\.md$/.exec(rel);
   if (delta && (delta[2] === "spec" || delta[2] === delta[1])) {
     return { kind: "delta-spec", path: rel, capability: delta[1], spec: parseSpec(raw) };
@@ -121,14 +198,14 @@ export async function readChange(cwd: string, id: string, archived: boolean): Pr
   const root = await requireRoot(cwd);
   if (!archived && id === ARCHIVE) throw new Error("The archive folder is not a change");
   const dir = changeDir(root, id, archived);
-  if (!(await isDir(dir))) throw new Error(`Change not found: ${id}`);
-  const files = (await walk(dir)).sort((a, b) => artifactRank(a) - artifactRank(b) || a.localeCompare(b));
+  if (!(await isSafeDir(root, dir))) throw new Error(`Change not found: ${id}`);
+  const files = (await walk(root, dir)).sort((a, b) => artifactRank(a) - artifactRank(b) || a.localeCompare(b));
   const artifacts: Artifact[] = [];
   for (const rel of files) {
-    const loaded = await loadArtifact(dir, rel);
+    const loaded = await loadArtifact(root, dir, rel);
     if (loaded) artifacts.push(loaded);
   }
-  const meta = await readFile(path.join(dir, META_FILE), "utf8").catch(() => null);
+  const meta = await readSafeFile(root, path.join(dir, META_FILE)).catch(() => null);
   return { id, archived, meta, artifacts };
 }
 
@@ -249,10 +326,10 @@ export async function scan(cwd: string): Promise<ScanResult> {
 
   const specsDir = path.join(root, "specs");
   const specs: SpecSummary[] = [];
-  for (const id of await subdirs(specsDir)) {
-    const file = await resolveSpecFile(child(specsDir, id), id);
+  for (const id of await subdirs(root, specsDir)) {
+    const file = await resolveSpecFile(root, child(specsDir, id), id);
     if (!file) continue;
-    const doc = await readFile(file, "utf8").then(parseSpec, () => null);
+    const doc = await readSafeFile(root, file).then(parseSpec, () => null);
     specs.push({
       id,
       title: doc?.title ?? null,
@@ -264,10 +341,10 @@ export async function scan(cwd: string): Promise<ScanResult> {
 
   const changes: ChangeSummary[] = [];
   const changesDir = path.join(root, "changes");
-  for (const id of await subdirs(changesDir)) {
+  for (const id of await subdirs(root, changesDir)) {
     if (id !== ARCHIVE) changes.push(await summarizeChange(root, id, false));
   }
-  for (const id of (await subdirs(path.join(changesDir, ARCHIVE))).reverse()) {
+  for (const id of (await subdirs(root, path.join(changesDir, ARCHIVE))).reverse()) {
     changes.push(await summarizeChange(root, id, true));
   }
 
