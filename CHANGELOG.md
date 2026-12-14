@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- [docs] Added the Paseo plugin registry submission step to the `release-helper` skill and documented direct releases on `main` (without a repository PR) as the default release flow.
+
 ## [0.8.1] - 2026-12-14
 
 Specification, change, and live-watch reads now strictly read real files inside `openspec/` and never follow symbolic links, addressing the Paseo plugin registry review note (`file-links`).

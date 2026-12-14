@@ -90,8 +90,8 @@ Canonical definitions live in `.agents/agents/` and `.agents/skills/`.
 |---|---|
 | `commit-helper` | Emoji/category commit format (`node tools/commit-helper.mjs`) and SPDX header validation |
 | `safe-commit` | Full pre-commit validation gate (`typecheck`, `test`, `test:tools`, `audit:client`, SPDX headers) before authorized commits |
-| `release-helper` | Version bumping, `CHANGELOG.md` rotation, git tag, and GitHub release via `node tools/release-helper.mjs` |
-| `release-pr` | Release through a pull request: changelog summary, release branch, PR body from `CHANGELOG.md` (`--pr`), tag + GitHub release after merge (`--publish`), Paseo registry update issue |
+| `release-helper` | Default direct release flow on `main` (no repo PR): version bump, `CHANGELOG.md` rotation, git tag, GitHub release via `node tools/release-helper.mjs --release --gh-release`, and Paseo plugin registry submission |
+| `release-pr` | Optional release through a pull request on `main`: changelog summary, release branch, PR body from `CHANGELOG.md` (`--pr`), tag + GitHub release after merge (`--publish`), and Paseo plugin registry submission |
 | `ci-green-loop` | Bounded (max 3 iterations) GitHub Actions failure diagnosis and repair |
 | `paseo-dev` | Safe local Paseo plugin install, reload, log inspection, and troubleshooting |
 

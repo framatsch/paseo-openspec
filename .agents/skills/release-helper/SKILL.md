@@ -1,13 +1,13 @@
 ---
 name: release-helper
-description: Synchronize paseo-openspec versions, rotate CHANGELOG.md, and prepare tagged Git/GitHub releases via tools/release-helper.mjs only when explicitly authorized.
+description: Synchronize paseo-openspec versions, rotate CHANGELOG.md, prepare tagged Git/GitHub releases via tools/release-helper.mjs, and submit updates to the Paseo plugin registry only when explicitly authorized.
 ---
 
 # Release Helper
 
 Manage version bumps and releases for `paseo-openspec` using `node tools/release-helper.mjs`. Never bump versions, commit, tag, push, or publish a GitHub release without explicit user authorization.
 
-This skill covers the direct flow (release commit pushed to `main`). For a release through a pull request, use the `release-pr` skill (`--pr`, then `--publish` after the merge). Both flows need a 1–3 sentence summary paragraph at the top of `## [Unreleased]`; it becomes the `## Summary` of the generated notes. Preview the notes with `node tools/release-helper.mjs <X.Y.Z> --print-notes`.
+This skill covers the **default** direct release flow on `main` (`--release --gh-release`, without opening a pull request on `paseo-openspec`). Use the `release-pr` skill only when a pull request review on `main` is explicitly desired (`--pr`, then `--publish` after the merge). Both flows need a 1–3 sentence summary paragraph at the top of `## [Unreleased]`; it becomes the `## Summary` of the generated notes. Preview the notes with `node tools/release-helper.mjs <X.Y.Z> --print-notes`.
 
 ## 1. Inspect Current State
 
@@ -46,3 +46,50 @@ node tools/release-helper.mjs <X.Y.Z> --release --gh-release --yes
 
 After release, if testing against a `git:` installation in Paseo:
 `paseo plugin update openspec-viewer && paseo plugin ls`
+
+## 5. Submit the Update to the Paseo Plugin Registry (authorized)
+
+The listing `framatsch/openspec-viewer` is installed from a Git source, and the registry does not follow Git tags on its own: every new version needs its own submission. A submission is an issue in `getpaseo/plugins`; a GitHub Action labels it `submission` and `paseo-bot` opens a review PR (`submit/issue-<n>`), which a reviewer merges. Users with the registry install receive the version only after that merge.
+
+This publishes text on a public repository outside this project, so show the draft to the user and get explicit approval first.
+
+1. Resolve the release commit: `git rev-parse v<X.Y.Z>^{commit}`.
+2. Check the previous submission for reference if needed: `gh issue list -R getpaseo/plugins --author @me --state all --limit 3`.
+3. Write the body to a temp file, following the issue form `submit-plugin.yml` (headings must match):
+
+   ```markdown
+   ### Source
+
+   https://github.com/framatsch/paseo-openspec
+   tag: v<X.Y.Z>
+   commit: <full sha>
+
+   ### Categories
+
+   - [ ] Daemon management
+   - [ ] Themes
+   - [ ] Providers
+   - [ ] Orchestration
+   - [ ] Git
+   - [X] Workspaces
+   - [ ] Sidebar
+   - [ ] Extras
+   - [X] Utils
+
+   ### Notes
+
+   Update for existing listing `framatsch/openspec-viewer` (`v<prev>` → `v<X.Y.Z>`).
+   - <2–4 bullets from the changelog summary and entries, user perspective>
+   - Data access: <only if it changed — new or restricted files read, commands run, network; reviewers check this against the review policy>
+   Screenshot: https://raw.githubusercontent.com/framatsch/paseo-openspec/<full sha>/assets/paseo-openspec.png
+   ```
+
+4. Create the issue with the plugin name as title, then delete the temp file:
+
+   ```bash
+   gh issue create -R getpaseo/plugins --title "OpenSpec Viewer" --body-file <file>
+   ```
+
+5. Report the issue URL. Afterwards, check that the label was applied and the review PR exists: `gh issue view <n> -R getpaseo/plugins --json labels,state` and `gh pr list -R getpaseo/plugins --search "submit/issue-<n>"`. Answer reviewer requests on that PR, not with a new issue.
+
+Rules: no `paseo plugin add` / `npm install` commands in the notes, follow `AGENTS.md` trademark rules, and always mention any change in data access or executed commands—even when it tightens or reduces access.
