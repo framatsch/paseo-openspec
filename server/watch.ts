@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { watch, type FSWatcher } from "node:fs";
-import { readdir, stat } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 
 export interface WatchOptions {
@@ -14,19 +14,33 @@ export interface WatchOptions {
   native?: boolean;
 }
 
-/**
- * Cheap fingerprint of `root`: relative path, size and mtime of every entry.
- * `""` when the directory does not exist.
- */
-export async function fingerprint(root: string): Promise<string> {
-  const entries = await readdir(root, { recursive: true }).catch(() => null);
-  if (entries === null) return "";
-  const parts = await Promise.all(
-    entries.map(async (rel) => {
-      const s = await stat(path.join(root, rel)).catch(() => null);
-      return s ? `${rel}\0${s.size}\0${s.mtimeMs}` : rel;
+async function collectFingerprint(dir: string, prefix: string, out: string[]): Promise<void> {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => null);
+  if (entries === null) return;
+  await Promise.all(
+    entries.map(async (entry) => {
+      if (entry.isSymbolicLink()) return;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const full = path.join(dir, entry.name);
+      const s = await lstat(full).catch(() => null);
+      if (!s || s.isSymbolicLink()) return;
+      out.push(`${rel}\0${s.size}\0${s.mtimeMs}`);
+      if (s.isDirectory()) {
+        await collectFingerprint(full, rel, out);
+      }
     }),
   );
+}
+
+/**
+ * Cheap fingerprint of `root`: relative path, size and mtime of every real entry (never following symlinks).
+ * `""` when the directory does not exist or is a symlink.
+ */
+export async function fingerprint(root: string): Promise<string> {
+  const rootStat = await lstat(root).catch(() => null);
+  if (!rootStat?.isDirectory()) return "";
+  const parts: string[] = [];
+  await collectFingerprint(root, "", parts);
   return "dir\n" + parts.sort().join("\n");
 }
 
@@ -85,7 +99,7 @@ export function watchOpenSpec(
   /** Starts the recursive watcher once `openspec/` exists; drops it when the directory is gone. */
   const armRoot = async () => {
     if (closed || nativeBroken) return;
-    const exists = await stat(root).then((s) => s.isDirectory(), () => false);
+    const exists = await lstat(root).then((s) => s.isDirectory(), () => false);
     if (closed) return;
     if (!exists) {
       closeRoot();

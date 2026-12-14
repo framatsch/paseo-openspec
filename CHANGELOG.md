@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Specification, change, and live-watch reads now strictly read real files inside `openspec/` and never follow symbolic links, addressing the Paseo plugin registry review note (`file-links`).
+
+### Security
+
+- [server] Refuse symbolic links at and below `openspec/` in `server/scan.ts` and `server/watch.ts`: use `lstat` for root, directory, and file checks, verify every path segment and canonical `realpath` stay inside the real `openspec/` root, and open files with `O_NOFOLLOW` and `fstat` checks before reading. Symlinked `openspec/` roots, spec/change directories, spec Markdown files, change artifacts, and `.openspec.yaml` metadata files are ignored or rejected instead of being followed.
+
 ### Changed
 
 - [docs] The `release-pr` skill covers submitting a new version to the Paseo plugin registry (issue in `getpaseo/plugins` with tag, commit, change notes, and data-access changes).
+- [docs] Updated `OVERVIEW.md` to note that symbolic links are not followed and that live refresh falls back to periodic polling when filesystem watch events are unavailable.
 
 ## [0.8.0] - 2026-12-10
 

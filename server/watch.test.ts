@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -102,5 +102,33 @@ test("an already aborted signal resolves immediately", async () => {
     const controller = new AbortController();
     controller.abort();
     await watchOpenSpec(cwd, () => assert.fail("no events expected"), controller.signal, FAST);
+  });
+});
+
+test("fingerprint returns empty for a symlinked openspec root and ignores symlinked entries", async () => {
+  await withWorkspace(async (tmp) => {
+    const outside = path.join(tmp, "outside");
+    await mkdir(path.join(outside, "nested"), { recursive: true });
+    await writeFile(path.join(outside, "target.md"), "v1");
+    await writeFile(path.join(outside, "nested", "item.md"), "n1");
+
+    const symWorkspace = path.join(tmp, "sym-workspace");
+    await mkdir(symWorkspace, { recursive: true });
+    await symlink(outside, path.join(symWorkspace, "openspec"));
+    assert.equal(await fingerprint(path.join(symWorkspace, "openspec")), "");
+
+    const realRoot = path.join(tmp, "real-workspace", "openspec");
+    await mkdir(path.join(realRoot, "specs", "auth"), { recursive: true });
+    await writeFile(path.join(realRoot, "specs", "auth", "spec.md"), "# Auth\n");
+    await symlink(path.join(outside, "target.md"), path.join(realRoot, "specs", "auth", "linked.md"));
+    await symlink(outside, path.join(realRoot, "specs", "linked-dir"));
+
+    const before = await fingerprint(realRoot);
+    assert.ok(!before.includes("linked.md"));
+    assert.ok(!before.includes("linked-dir"));
+
+    await writeFile(path.join(outside, "target.md"), "v2 with longer content");
+    await writeFile(path.join(outside, "nested", "item.md"), "n2 with longer content");
+    assert.equal(await fingerprint(realRoot), before);
   });
 });
