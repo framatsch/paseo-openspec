@@ -11,7 +11,7 @@ The New workspace screen now offers an OpenSpec button for projects that contain
 
 ### Added
 
-- [client] *OpenSpec* button on the New workspace screen, shown only when the chosen project has an `openspec/` directory. It opens a plugin screen with the full viewer (Overview, Specs, Changes, Graph, Archive, details, and change actions) for the project's root directory, without needing an open workspace.
+- [client] *OpenSpec* button on the New workspace screen, shown only when the chosen project has an `openspec/` directory. It opens a plugin screen with the full viewer (Overview, Specs, Changes, Graph, Archive, details, and change actions) for the project's root directory, without needing an open workspace. Paseo apps without New workspace items or `openScreen` simply do not show the button.
 
 ### Changed
 

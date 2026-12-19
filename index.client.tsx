@@ -49,16 +49,20 @@ export default function contribute(client: PluginClientContext) {
 
   // A new workspace only reaches the client once its first agent or terminal starts, so the
   // workspace panel cannot open there; the New workspace screen opens the project screen instead.
-  const removeProjectScreen = client.addScreen({
-    id: PROJECT_SCREEN_ID,
-    title: "OpenSpec",
-    Component: OpenSpecProjectScreen,
-  });
-
-  const removeNewWorkspaceItem = client.addNewWorkspaceItem({
-    id: "open-openspec",
-    Component: makeNewWorkspaceButton((input) => client.openScreen(input)),
-  });
+  // Older Paseo apps (before New workspace items and openScreen) skip this entry point.
+  const canOpenFromNewWorkspace =
+    typeof client.addNewWorkspaceItem === "function" &&
+    typeof client.addScreen === "function" &&
+    typeof client.openScreen === "function";
+  const removeProjectScreen = canOpenFromNewWorkspace
+    ? client.addScreen({ id: PROJECT_SCREEN_ID, title: "OpenSpec", Component: OpenSpecProjectScreen })
+    : () => undefined;
+  const removeNewWorkspaceItem = canOpenFromNewWorkspace
+    ? client.addNewWorkspaceItem({
+        id: "open-openspec",
+        Component: makeNewWorkspaceButton((input) => client.openScreen(input)),
+      })
+    : () => undefined;
 
   const removeHeaderButtons = attachWorkspaceHeaderButtons(client, PANEL_ID);
 
