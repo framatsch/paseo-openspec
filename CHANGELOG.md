@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
 Configurable change actions let you start a Paseo agent directly from any change detail after confirming the agent profile, prompt, and target worktree or new branch. Multi-line tasks now render in full, detail titles have a copy button, and the plugin listing uses a new icon and synthetic preview slides instead of a private workspace screenshot.
 
 ### Added
@@ -143,7 +145,8 @@ Projects with several git worktrees can now switch the whole OpenSpec panel betw
 - [server] Workspace OpenSpec scanner, lossless spec/delta/tasks parser with coverage verification, path-traversal-safe readers, git history date resolution, `openspec validate --all --json` wrapper, and debounced file watcher.
 - [shared] Zod RPC/subscription contracts and deterministic force-directed graph and collision layout helpers.
 
-[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.8.1...HEAD
+[unreleased]: https://github.com/framatsch/paseo-openspec/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/framatsch/paseo-openspec/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/framatsch/paseo-openspec/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/framatsch/paseo-openspec/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/framatsch/paseo-openspec/compare/v0.7.0...v0.7.1
