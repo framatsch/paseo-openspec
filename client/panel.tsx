@@ -1,12 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type PluginWorkspacePanelProps, useTabState } from "@getpaseo/plugin/client";
+import {
+  type PluginScreenProps,
+  type PluginWorkspacePanelProps,
+  type ProjectRef,
+  useProject,
+  useProjects,
+  useTabState,
+} from "@getpaseo/plugin/client";
 import { TextInput } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type LayoutChangeEvent, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
 import { type GraphNodeRef } from "../shared/graph";
 import { Browser, type ListView } from "./browser";
-import { WorkspaceWatch, type WorkspaceOpenSpecState, useRefreshOpenSpec, useWorkspaceOpenSpec } from "./data";
+import {
+  type DirectoryTarget,
+  WorkspaceWatch,
+  type WorkspaceOpenSpecState,
+  useDirectoryOpenSpec,
+  useRefreshOpenSpec,
+  useWorkspaceOpenSpec,
+} from "./data";
 import type { Selection } from "./detail";
 import { DetailPane } from "./detail-pane";
 import { GraphView } from "./graph";
@@ -14,10 +28,17 @@ import { type PanelView, publishPanelNav, subscribePanelNav } from "./nav";
 import { Overview } from "./overview";
 import { makeStyles, type Styles, type Theme } from "./styles";
 import { baseName, normalizePath } from "../shared/worktrees";
-import { WorktreeMatrix, WorktreeSwitcher, useProjectWorktrees, useWorktreeEntries } from "./worktrees";
+import {
+  type WorktreeEntry,
+  WorktreeMatrix,
+  WorktreeSwitcher,
+  useProjectWorktrees,
+  useWorktreeEntries,
+} from "./worktrees";
 
 export const PANEL_ID = "openspec";
 export const EXPLORER_PANEL_ID = "openspec-explorer";
+export const PROJECT_SCREEN_ID = "project";
 
 const VIEWS: readonly { id: PanelView; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "LayoutDashboard" },
@@ -219,17 +240,6 @@ export function OpenSpecExplorerPanel({
 
 /** Full per-workspace OpenSpec browser hosted in the workspace tab bar. */
 export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: PluginWorkspacePanelProps) {
-  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
-  const { width: windowWidth } = useWindowDimensions();
-  const [panelWidth, setPanelWidth] = useState<number | null>(null);
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    const next = Math.round(event.nativeEvent.layout.width);
-    if (next > 0) {
-      setPanelWidth((prev) => (prev === next ? prev : next));
-    }
-  }, []);
-  const wide = !layout.compact && (panelWidth ?? windowWidth) >= WIDE_MIN;
-
   const [tabState, setTabState] = useTabState(tab, tabStateSchema, DEFAULT_TAB_STATE);
   const tabStateRef = useRef(tabState);
   tabStateRef.current = tabState;
@@ -249,6 +259,7 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: P
     [workspaceId, setTabState],
   );
 
+  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
   const worktrees = useProjectWorktrees(workspaceId);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const comparing = tabState.view === "worktrees" && worktrees.available;
@@ -304,12 +315,7 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: P
     [setTabState],
   );
 
-  const [query, setQuery] = useState("");
   const { cwd, state } = useWorkspaceOpenSpec(workspaceId, override);
-  const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
-
-  // The comparison falls back to the overview once there is nothing to compare (setting or worktrees).
-  const view: PanelView = tabState.view === "worktrees" && !comparing && !worktrees.loading ? "overview" : tabState.view;
 
   const switcher = worktrees.available ? (
     <WorktreeSwitcher
@@ -323,6 +329,76 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: P
       styles={styles}
     />
   ) : null;
+
+  return (
+    <OpenSpecViewer
+      theme={theme}
+      layout={layout}
+      navigation={navigation}
+      cwd={cwd}
+      state={state}
+      tabState={tabState}
+      setTabState={setTabState}
+      worktrees={{
+        probes,
+        switcher,
+        entries: worktreeEntries,
+        viewedCwd: viewedWorktree,
+        comparing,
+        loading: worktrees.loading,
+        onPick: pickFromComparison,
+      }}
+    />
+  );
+}
+
+interface ViewerWorktrees {
+  probes: ReactNode;
+  switcher: ReactNode;
+  entries: WorktreeEntry[];
+  viewedCwd: string | null;
+  comparing: boolean;
+  loading: boolean;
+  onPick: (entry: { cwd: string; current: boolean }, change: { id: string; archived: boolean }) => void;
+}
+
+/**
+ * The OpenSpec browser (view tabs, lists, detail, graph) for one scanned directory. Hosts own the
+ * state: the workspace panel persists it in the tab, the project screen keeps it in memory.
+ */
+function OpenSpecViewer({ theme, layout, navigation, cwd, state, tabState, setTabState, worktrees }: {
+  theme: Theme;
+  layout: PluginWorkspacePanelProps["layout"];
+  navigation?: PluginWorkspacePanelProps["navigation"];
+  cwd: string | null;
+  state: WorkspaceOpenSpecState;
+  tabState: TabState;
+  setTabState: (next: TabState) => void;
+  worktrees?: ViewerWorktrees;
+}) {
+  const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
+  const { width: windowWidth } = useWindowDimensions();
+  const [panelWidth, setPanelWidth] = useState<number | null>(null);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.width);
+    if (next > 0) {
+      setPanelWidth((prev) => (prev === next ? prev : next));
+    }
+  }, []);
+  const wide = !layout.compact && (panelWidth ?? windowWidth) >= WIDE_MIN;
+  const tabStateRef = useRef(tabState);
+  tabStateRef.current = tabState;
+
+  const [query, setQuery] = useState("");
+  const entries = useMemo(() => (state.status === "ready" ? [state.data] : []), [state]);
+  const comparing = worktrees?.comparing ?? false;
+  const switcher = worktrees?.switcher ?? null;
+  const probes = worktrees?.probes ?? null;
+
+  // The comparison falls back to the overview once there is nothing to compare (setting or worktrees).
+  const view: PanelView =
+    tabState.view === "worktrees" && !comparing && !(worktrees?.loading ?? false) ? "overview" : tabState.view;
+
   const selection =
     state.status === "ready" && tabState.selection && tabState.selection.cwd === state.data.cwd
       ? tabState.selection
@@ -459,12 +535,12 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: P
   } else if (view === "worktrees") {
     content = (
       <WorktreeMatrix
-        entries={worktreeEntries}
-        viewedCwd={viewedWorktree}
+        entries={worktrees?.entries ?? []}
+        viewedCwd={worktrees?.viewedCwd ?? null}
         compact={layout.compact}
         theme={theme}
         styles={styles}
-        onPick={pickFromComparison}
+        onPick={worktrees?.onPick ?? (() => undefined)}
         onClose={() => openView("overview")}
       />
     );
@@ -498,5 +574,76 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: P
       {showToolbar ? searchBar : null}
       <View style={{ flex: 1 }}>{content}</View>
     </View>
+  );
+}
+
+/**
+ * OpenSpec for a project without an open workspace, e.g. from the New workspace screen.
+ * Params: `projectId` (required), `hostId` (optional; defaults to the screen's host) and `change`
+ * (optional; an active change to open).
+ */
+export function OpenSpecProjectScreen(props: PluginScreenProps) {
+  const { theme, layout, host, params } = props;
+  const projectId = params.projectId ?? "";
+  const hostId = params.hostId || host.id;
+  const query = useMemo(
+    () => ({
+      hosts: [hostId],
+      where: (p: { ref: ProjectRef; hostId: string }) => p.ref.id === projectId && p.hostId === hostId,
+    }),
+    [projectId, hostId],
+  );
+  const ref = useProjects(query)[0] ?? null;
+  if (projectId && ref) return <ProjectViewer {...props} projectRef={ref} />;
+
+  const styles = makeStyles(theme, layout.compact);
+  return (
+    <View style={[styles.root, { alignItems: "center", justifyContent: "center", padding: 24 }]}>
+      <Text style={styles.muted}>
+        {projectId ? "This project is not available on this host." : "No project selected."}
+      </Text>
+    </View>
+  );
+}
+
+function ProjectViewer({ theme, layout, navigation, params, projectRef }: PluginScreenProps & { projectRef: ProjectRef }) {
+  const project = useProject(
+    projectRef,
+    (p) => ({ rootPath: p.rootPath, name: p.displayName }),
+    (a, b) => a?.rootPath === b?.rootPath && a?.name === b?.name,
+  );
+  const target = useMemo<DirectoryTarget | null>(
+    () =>
+      project
+        ? { cwd: project.rootPath, label: project.name, projectId: projectRef.id, projectName: project.name }
+        : null,
+    [project, projectRef.id],
+  );
+  const [tabState, setTabState] = useState<TabState>(DEFAULT_TAB_STATE);
+  const { cwd, state } = useDirectoryOpenSpec(target);
+
+  // Open the change picked on the New workspace screen once the scan is in; again when it changes.
+  const requested = params.change ?? null;
+  const readyCwd = state.status === "ready" ? state.data.cwd : null;
+  const known = state.status === "ready" && requested !== null && state.data.scan.changes.some((c) => c.id === requested && !c.archived);
+  useEffect(() => {
+    if (!readyCwd || !requested || !known) return;
+    setTabState({
+      ...DEFAULT_TAB_STATE,
+      view: "changes",
+      selection: { kind: "change", cwd: readyCwd, id: requested, archived: false },
+    });
+  }, [readyCwd, requested, known]);
+
+  return (
+    <OpenSpecViewer
+      theme={theme}
+      layout={layout}
+      navigation={navigation}
+      cwd={cwd}
+      state={state}
+      tabState={tabState}
+      setTabState={setTabState}
+    />
   );
 }

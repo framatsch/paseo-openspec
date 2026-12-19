@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { PluginClientContext, PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { attachWorkspaceHeaderButtons } from "./client/header-buttons";
-import { EXPLORER_PANEL_ID, OpenSpecExplorerPanel, OpenSpecPanel, PANEL_ID } from "./client/panel";
+import { makeNewWorkspaceButton } from "./client/new-workspace";
+import {
+  EXPLORER_PANEL_ID,
+  OpenSpecExplorerPanel,
+  OpenSpecPanel,
+  OpenSpecProjectScreen,
+  PANEL_ID,
+  PROJECT_SCREEN_ID,
+} from "./client/panel";
 import { SETTINGS_SCREEN_ID, ViewerSettingsScreen } from "./client/settings";
 
 export default function contribute(client: PluginClientContext) {
@@ -39,6 +47,19 @@ export default function contribute(client: PluginClientContext) {
     },
   });
 
+  // A new workspace only reaches the client once its first agent or terminal starts, so the
+  // workspace panel cannot open there; the New workspace screen opens the project screen instead.
+  const removeProjectScreen = client.addScreen({
+    id: PROJECT_SCREEN_ID,
+    title: "OpenSpec",
+    Component: OpenSpecProjectScreen,
+  });
+
+  const removeNewWorkspaceItem = client.addNewWorkspaceItem({
+    id: "open-openspec",
+    Component: makeNewWorkspaceButton((input) => client.openScreen(input)),
+  });
+
   const removeHeaderButtons = attachWorkspaceHeaderButtons(client, PANEL_ID);
 
   const removeSettings = client.addSettingsScreen({
@@ -51,6 +72,8 @@ export default function contribute(client: PluginClientContext) {
   return async () => {
     await removeHeaderButtons();
     removeSettings();
+    removeNewWorkspaceItem();
+    removeProjectScreen();
     removeCommand();
     removeExplorer();
     removePanel();

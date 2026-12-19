@@ -30,7 +30,7 @@ paseo plugin ls
 ```
 
 Pin a release with `--ref <tag>`. Update with `paseo plugin update openspec-viewer`.
-Open it inside any workspace via the `+` tab menu, the Explorer dock, the workspace header button, or `Ctrl+K` / `⌘K`.
+Open it inside any workspace via the `+` tab menu, the Explorer dock, the workspace header button, or `Ctrl+K` / `⌘K`. Before a workspace exists, use the *OpenSpec* button on the New workspace screen (shown for projects with an `openspec/` directory).
 
 ## Development
 

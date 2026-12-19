@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The New workspace screen now offers an OpenSpec button for projects that contain an `openspec/` directory. It opens the viewer for the project before the workspace exists, since Paseo only lets plugins open workspace tabs after the first agent or terminal has started.
+
+### Added
+
+- [client] *OpenSpec* button on the New workspace screen, shown only when the chosen project has an `openspec/` directory. It opens a plugin screen with the full viewer (Overview, Specs, Changes, Graph, Archive, details, and change actions) for the project's root directory, without needing an open workspace.
+
+### Changed
+
+- [client] The viewer UI is shared between the workspace tab and the new project screen; the project screen keeps its selection in memory and has no worktree switcher.
+
 ## [0.9.0] - 2026-12-19
 
 Configurable change actions let you start a Paseo agent directly from any change detail after confirming the agent profile, prompt, and target worktree or new branch. Multi-line tasks now render in full, detail titles have a copy button, and the plugin listing uses a new icon and synthetic preview slides instead of a private workspace screenshot.

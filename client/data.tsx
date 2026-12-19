@@ -127,3 +127,48 @@ export function useWorkspaceOpenSpec(
 
   return { cwd, state };
 }
+
+/** A project directory shown without a Paseo workspace (New workspace screen). */
+export interface DirectoryTarget {
+  cwd: string;
+  label: string;
+  projectId: string;
+  projectName: string;
+}
+
+/** Scans and resolves OpenSpec state for a plain project directory; null while it is unknown. */
+export function useDirectoryOpenSpec(target: DirectoryTarget | null): {
+  cwd: string | null;
+  state: WorkspaceOpenSpecState;
+} {
+  const scan = useRpc(scanRpc);
+  const cwd = target?.cwd ?? null;
+  const query = useQuery({
+    queryKey: ["openspec", "scan", cwd],
+    queryFn: () => scan({ cwd: cwd as string }),
+    enabled: cwd !== null,
+  });
+
+  const label = target?.label;
+  const projectId = target?.projectId;
+  const projectName = target?.projectName;
+  const data = query.data;
+  const isPending = query.isPending;
+  const isError = query.isError;
+  const error = query.error;
+
+  const state = useMemo<WorkspaceOpenSpecState>(() => {
+    if (cwd === null || label === undefined || projectId === undefined || projectName === undefined) {
+      return { status: "loading" };
+    }
+    if (isError) return { status: "error", label, error };
+    if (isPending || !data) return { status: "loading" };
+    if (!data.root) return { status: "missing", label };
+    return {
+      status: "ready",
+      data: { key: `project:${projectId}:${cwd}`, cwd, label, projectId, projectName, labels: [], scan: data },
+    };
+  }, [cwd, label, projectId, projectName, data, isPending, isError, error]);
+
+  return { cwd, state };
+}
