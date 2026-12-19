@@ -320,3 +320,29 @@ test("symlinked intermediate containers (specs, changes, archive) are refused", 
     await rm(tmp, { recursive: true, force: true });
   }
 });
+
+test("tasks: multi-line items keep their detail and section notes", async () => {
+  const raw = await readFile(path.join(workspace, "multiline-tasks.md"), "utf8");
+  const tasks = parseTasks(raw);
+  assert.equal(tasks.total, 5);
+  assert.equal(tasks.done, 3);
+  const [pre, backend] = tasks.sections;
+  assert.equal(pre.items[0].detail, "");
+  assert.equal(
+    pre.items[1].detail,
+    "- `get_session`, `account_mode`\n- `cancel_trade` returning `{status, trade}`\n\nEvidence: checked locally.",
+  );
+  assert.equal(pre.items[2].detail, "wraps onto a second line");
+  assert.equal(pre.notes, "> Finding: needs another change first.");
+  assert.deepEqual(backend.items.map((i) => i.text), ["2.1 Fenced detail", "2.1.1 Nested subtask"]);
+  assert.match(backend.items[0].detail, /^```sh\n- \[ \] not a task inside a fence\n```$/);
+  // Lossless: every non-blank, non-heading line lands in a text, detail, or notes bucket.
+  const haystack = tasks.sections
+    .flatMap((s) => [s.title, s.notes, ...s.items.flatMap((i) => [i.text, i.detail])])
+    .join("\n");
+  const missing = raw
+    .split("\n")
+    .map((l) => l.trim().replace(/^[-*]\s+\[[ xX]\]\s+/, ""))
+    .filter((l) => l && !/^#{1,4}\s/.test(l) && !haystack.includes(l));
+  assert.deepEqual(missing, []);
+});

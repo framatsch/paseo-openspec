@@ -218,7 +218,7 @@ export function OpenSpecExplorerPanel({
 }
 
 /** Full per-workspace OpenSpec browser hosted in the workspace tab bar. */
-export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspacePanelProps) {
+export function OpenSpecPanel({ theme, layout, workspaceId, tab, navigation }: PluginWorkspacePanelProps) {
   const styles = useMemo(() => makeStyles(theme, layout.compact), [theme, layout.compact]);
   const { width: windowWidth } = useWindowDimensions();
   const [panelWidth, setPanelWidth] = useState<number | null>(null);
@@ -406,6 +406,7 @@ export function OpenSpecPanel({ theme, layout, workspaceId, tab }: PluginWorkspa
       selection={selection}
       onOpen={select}
       onOpenInGraph={openInGraph}
+      onOpenAgent={navigation ? (agentId) => navigation.openAgent({ agentId }) : undefined}
       workspaces={entries}
       source={tabState.source}
       onToggleSource={toggleSource}

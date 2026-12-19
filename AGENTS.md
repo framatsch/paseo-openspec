@@ -63,7 +63,7 @@ Client UI runs inside Paseo on desktop, browsers, iOS, and Android:
 
 ## 6. Product, License & Security Rules
 
-- **Strictly read-only**: This plugin never writes to user repositories.
+- **Read-only plugin code**: The plugin itself never writes to user repositories. The only exception is user-defined change actions (`shared/actions.ts`): after the user confirms the dialog, they start a Paseo agent from an agent profile with a user-edited prompt. Any writes are made by that agent, never by plugin code.
 - **Lossless parser**: Every source line must land in a parsed bucket or a verbatim fallback; `checkCoverage` and `server/parse.test.ts` enforce this. Every parser change requires a fixture in `server/__fixtures__/` and a test.
 - **Path traversal & command safety**: All file reads must go through `child()` in `server/scan.ts`; never concatenate user input into paths directly. Validate RPC IDs via `entryId` in `shared/rpc.ts`. Run external CLIs (`openspec`, `git`) with `execFile` (no shell interpolation).
 - **License header**: Every `.ts`, `.tsx`, and `.mjs` source file starts on line 1 with:

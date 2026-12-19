@@ -19,6 +19,7 @@ interface Props {
   onBack: (() => void) | null;
   onOpen: (selection: Selection) => void;
   onOpenInGraph?: (target: GraphNodeRef) => void;
+  onOpenAgent?: (agentId: string) => void;
   workspaces: readonly WorkspaceData[];
   theme: Theme;
   styles: Styles;
@@ -27,7 +28,7 @@ interface Props {
 const byKey = new Intl.Collator(undefined, { numeric: true });
 
 /** Render with a `key` derived from the selection so per-item state resets. */
-export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, onOpenInGraph, workspaces, theme, styles }: Props) {
+export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, onOpenInGraph, onOpenAgent, workspaces, theme, styles }: Props) {
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState<number | null>(null);
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -42,8 +43,8 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
   const scrollRef = useRef<ScrollView>(null);
   const scrollY = useRef(0);
   const nodes = useRef(new Map<string, View>());
-  const latest = useRef({ onOpen, onOpenInGraph, workspaces });
-  latest.current = { onOpen, onOpenInGraph, workspaces };
+  const latest = useRef({ onOpen, onOpenInGraph, onOpenAgent, workspaces });
+  latest.current = { onOpen, onOpenInGraph, onOpenAgent, workspaces };
 
   const [blocks, setBlocks] = useState<Record<string, readonly OutlineItem[]>>({});
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -81,6 +82,7 @@ export function DetailPane({ selection, source, onToggleSource, onBack, onOpen, 
       setOutline,
       open: (next) => latest.current.onOpen(next),
       openInGraph: (target) => latest.current.onOpenInGraph?.(target),
+      openAgent: (agentId) => latest.current.onOpenAgent?.(agentId),
       workspace: (cwd) => latest.current.workspaces.find((w) => w.cwd === cwd),
     }),
     [setOutline],

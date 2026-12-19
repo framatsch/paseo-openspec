@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- [client] [shared] Change actions: buttons in the change detail start a Paseo agent in the change's worktree. Each action has a label, a Lucide icon, a prompt template (`{change}`, `{changeDir}`, `{cwd}`, `{tasksDone}`, `{tasksTotal}`), an agent profile (read from the daemon's `agentProfiles`), and a scope (active, archived, or all changes). A confirmation dialog lets you pick or change the profile and edit the prompt before anything starts, then opens the new agent. Actions are edited under *Settings → OpenSpec → Change actions*, with *Implement* (`/opsx:apply {change}`) and *Archive* (`/opsx:archive {change}`) as defaults. Buttons name their agent profile and show the filled prompt, profile, and run location in a floating card on hover (long-press on touch screens) that does not move the layout. The dialog offers profile cards with radio selection and model/mode tags, a monospace prompt field, a segmented *Run in* control, and a footer that says what is still missing before the agent can start. The icon is picked from a grid of curated Lucide icons instead of typed by name. Actions can be hidden without deleting them, and can run in the current worktree or in a new git worktree on a new branch (template such as `openspec/{change}`, editable in the dialog).
+- [client] Copy button next to the spec, change, and delta-spec titles in the detail view; copies the name to the clipboard, since titles cannot be selected in every client (for example the browser).
+
+### Fixed
+
+- [server] [client] Tasks spanning several lines (indented sub-bullets, follow-up paragraphs, code blocks) now show in full in the Tasks tab instead of only their first line, and text between tasks (for example `> Finding …` blockquotes) shows as section notes. Nested checkbox subtasks still count as tasks.
+
 ### Changed
 
 - [docs] Added the Paseo plugin registry submission step to the `release-helper` skill and documented direct releases on `main` (without a repository PR) as the default release flow.

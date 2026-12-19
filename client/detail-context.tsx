@@ -24,6 +24,8 @@ export interface DetailApi {
   open(selection: Selection): void;
   /** Opens the Graph view focused on a spec or change. */
   openInGraph?(target: GraphNodeRef): void;
+  /** Focuses a freshly started agent; absent on hosts without navigation. */
+  openAgent?(agentId: string): void;
   workspace(cwd: string): WorkspaceData | undefined;
 }
 

@@ -53,7 +53,7 @@ Client components render across desktop, web, iOS, and Android:
 
 ## 5. `paseo-openspec` Product & Security Invariants
 
-- **Strictly read-only**: Never write, modify, or delete files in user workspaces.
+- **Read-only plugin code**: Never write, modify, or delete files in user workspaces from plugin code. The only exception is change actions (`shared/actions.ts`, `client/actions.tsx`), which start a Paseo agent from an agent profile after the user confirms the dialog. Never start an agent without that confirmation.
 - **Lossless parser**: Every source line must land in a parsed bucket or a verbatim fallback, verified by `checkCoverage` and `server/parse.test.ts`. Every parser change requires a fixture under `server/__fixtures__/` and a unit test.
 - **Path & command safety**: All workspace file reads must go through `child()` in `server/scan.ts`; validate entry IDs with `entryId` in `shared/rpc.ts`. Execute external CLIs (`openspec`, `git`) only via `execFile` with explicit argument arrays (no shell interpolation).
 - **License header**: Start every `.ts` and `.tsx` file on line 1 with `// SPDX-License-Identifier: AGPL-3.0-or-later`.

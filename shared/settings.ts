@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { changeAction, DEFAULT_ACTIONS } from "./actions";
 
 /**
  * Which worktrees the panel's worktree switcher offers:
@@ -17,5 +18,7 @@ export const viewerSettings = defineSettings({
   version: 1,
   schema: z.object({
     worktreeSource: z.enum(WORKTREE_SOURCES).default("all"),
+    /** Change action buttons; see shared/actions.ts. */
+    actions: z.array(changeAction).default(DEFAULT_ACTIONS),
   }),
 });

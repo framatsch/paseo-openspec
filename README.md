@@ -15,8 +15,9 @@ as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 - Search across specs, active changes and archive
 - Raw Markdown source toggle, live refresh on file changes
 - Worktree switcher: view any git worktree of the repository (including ones created outside Paseo) and compare active changes across all worktrees
+- Change actions: configurable buttons (by default *Implement* and *Archive*) that start a Paseo agent from one of your agent profiles with a prompt template such as `/opsx:apply {change}`, after you confirm the profile and prompt in a dialog. You set them up in the plugin settings.
 
-The plugin never writes to your repository and sends no data anywhere. It reads `openspec/`
+The plugin itself never writes to your repository and sends no data anywhere. Only an agent that you start through a change action can make changes. It reads `openspec/`
 in your workspaces and their git worktrees and runs `git worktree list` to find them.
 
 ## Install

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Markdown } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { Icon, Markdown, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { buildSpecHistory } from "../shared/history";
 import type { Artifact, TaskDoc } from "../shared/model";
 import { readChangeRpc, readSpecRpc } from "../shared/rpc";
+import { ChangeActions } from "./actions";
 import { STATUS_LABEL, Tag, statusColor, statusOf } from "./chips";
 import { Anchor, useDetail } from "./detail-context";
 import { SpecHistoryStrip } from "./history-strip";
@@ -22,6 +23,52 @@ interface Props {
   source: boolean;
   theme: Theme;
   styles: Styles;
+}
+
+/** Copies `value` to the clipboard; titles cannot be selected in every client (e.g. the browser). */
+function CopyButton({ value, label, theme }: { value: string; label: string; theme: Theme }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Copy ${label} ${value}`}
+      hitSlop={8}
+      onPress={() => {
+        copyText(value).then(
+          () => setCopied(true),
+          (error: unknown) => toast.error(`Could not copy: ${error instanceof Error ? error.message : String(error)}`),
+        );
+      }}
+      style={{ padding: 4, borderRadius: 4 }}
+    >
+      <Icon
+        name={copied ? "Check" : "Copy"}
+        size={15}
+        color={copied ? theme.colors.statusSuccess : theme.colors.foregroundMuted}
+      />
+    </Pressable>
+  );
+}
+
+function TitleWithCopy({ title, value, label, theme, styles }: {
+  title: string;
+  value: string;
+  label: string;
+  theme: Theme;
+  styles: Styles;
+}) {
+  return (
+    <View style={[styles.row, { gap: 4, alignItems: "center", flexShrink: 1 }]}>
+      <Text style={[styles.title, { color: theme.colors.accent, flexShrink: 1 }]}>{title}</Text>
+      <CopyButton value={value} label={label} theme={theme} />
+    </View>
+  );
 }
 
 function ErrorText({ error, styles }: { error: unknown; styles: Styles }) {
@@ -43,7 +90,7 @@ export function SpecDetail({ selection, source, theme, styles }: Props) {
   return (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 4 }}>
-        <Text style={[styles.title, { color: theme.colors.accent }]}>{query.data.title ?? selection.id}</Text>
+        <TitleWithCopy title={query.data.title ?? selection.id} value={selection.id} label="spec name" theme={theme} styles={styles} />
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           <Text style={styles.muted}>{selection.id}</Text>
           <Tag label={`${query.data.requirements.length} req`} color={theme.colors.foregroundMuted} />
@@ -86,22 +133,30 @@ function TaskList({ tasks, theme, styles }: { tasks: TaskDoc; theme: Theme; styl
             {section.title ? (
               <View style={[styles.row, { justifyContent: "space-between" }]}>
                 <Text style={[styles.heading, { flexShrink: 1 }]}>{section.title}</Text>
-                <Text style={styles.muted}>
-                  {done}/{section.items.length}
-                </Text>
+                {section.items.length > 0 ? (
+                  <Text style={styles.muted}>
+                    {done}/{section.items.length}
+                  </Text>
+                ) : null}
               </View>
             ) : null}
-            <View style={styles.progressTrack}>
-              <View style={styles.progressFill(done / Math.max(1, section.items.length))} />
-            </View>
+            {section.items.length > 0 ? (
+              <View style={styles.progressTrack}>
+                <View style={styles.progressFill(done / Math.max(1, section.items.length))} />
+              </View>
+            ) : null}
             {section.items.map((item, j) => (
               <View key={j} style={[styles.row, { alignItems: "flex-start" }]}>
                 <Text style={{ color: item.done ? theme.colors.statusSuccess : theme.colors.foregroundMuted }}>
                   {item.done ? "☑" : "☐"}
                 </Text>
-                <Text style={[styles.text, { flex: 1 }, item.done ? { opacity: 0.6 } : null]}>{item.text}</Text>
+                <View style={[{ flex: 1, gap: 4 }, item.done ? { opacity: 0.6 } : null]}>
+                  <Text style={styles.text}>{item.text}</Text>
+                  {item.detail ? <Markdown>{item.detail}</Markdown> : null}
+                </View>
               </View>
             ))}
+            {section.notes ? <Markdown>{section.notes}</Markdown> : null}
           </View>
         );
       })}
@@ -194,7 +249,7 @@ function TabBody({ tab, selection, source, theme, styles }: { tab: Tab } & Props
               <View key={artifact.path} style={{ gap: 10 }}>
                 <Anchor id={`d${i}`}>
                   <View style={[styles.row, { justifyContent: "space-between", flexWrap: "wrap" }]}>
-                    <Text style={[styles.title, { color: theme.colors.accent }]}>{artifact.capability}</Text>
+                    <TitleWithCopy title={artifact.capability} value={artifact.capability} label="spec name" theme={theme} styles={styles} />
                     {known.has(artifact.capability) ? (
                       <Pressable
                         accessibilityRole="link"
@@ -252,8 +307,8 @@ export function ChangeDetail({ selection, source, theme, styles }: Props) {
   const tasks = summary?.tasks;
   return (
     <View style={{ gap: 12 }}>
-      <View style={{ gap: 6 }}>
-        <Text style={[styles.title, { color: theme.colors.accent }]}>{selection.id}</Text>
+      <View style={{ gap: 6, zIndex: 2 }}>
+        <TitleWithCopy title={selection.id} value={selection.id} label="change name" theme={theme} styles={styles} />
         <View style={[styles.row, { flexWrap: "wrap" }]}>
           {status ? <Tag label={STATUS_LABEL[status]} color={statusColor(theme, status)} /> : null}
           {summary?.archivedOn ? <Text style={styles.muted}>archived {summary.archivedOn}</Text> : null}
@@ -273,6 +328,12 @@ export function ChangeDetail({ selection, source, theme, styles }: Props) {
             </Text>
           </View>
         ) : null}
+        <ChangeActions
+          target={{ id: selection.id, archived, cwd: selection.cwd, tasks }}
+          onOpenAgent={detail?.openAgent}
+          theme={theme}
+          styles={styles}
+        />
       </View>
       {tabs.length > 0 && current ? (
         <>

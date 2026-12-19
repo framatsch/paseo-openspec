@@ -23,7 +23,7 @@ Read `AGENTS.md`, `paseo-plugin.json`, and the relevant files in the requested d
    - `contribute()` returns a cleanup function releasing all registrations, watchers, timers, and subscriptions (`AbortSignal` honored in `server/watch.ts`).
    - `useWorkspace` / `useAgent` selectors are minimal; no duplicate Paseo client instances; no deprecated `server.on`/`server.before` hooks; `requirements.paseo` matches APIs used.
 4. **Security & Read-Only Invariant**:
-   - Strictly read-only (never writes to target workspaces).
+   - Plugin code never writes to target workspaces. Change actions may start agents only through the confirmation dialog in `client/actions.tsx`.
    - Every workspace path resolves through `child()` in `server/scan.ts`; RPC IDs validated by `entryId`; external commands use `execFile` without shell interpolation; no credentials or secrets logged.
 5. **Lossless Parser & Test Coverage**:
    - Parser changes preserve lossless coverage (`checkCoverage` + fixture + test in `server/parse.test.ts`).

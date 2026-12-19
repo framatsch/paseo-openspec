@@ -47,8 +47,10 @@ export const specDoc = z.object({
 });
 export type SpecDoc = z.infer<typeof specDoc>;
 
-export const taskItem = z.object({ text: z.string(), done: z.boolean() });
-export const taskSection = z.object({ title: z.string(), items: z.array(taskItem) });
+/** `detail` holds the task's continuation lines (indented sub-bullets, paragraphs) as Markdown. */
+export const taskItem = z.object({ text: z.string(), done: z.boolean(), detail: z.string() });
+/** `notes` holds non-task text inside a section (e.g. blockquotes) as Markdown. */
+export const taskSection = z.object({ title: z.string(), items: z.array(taskItem), notes: z.string() });
 export const taskDoc = z.object({
   sections: z.array(taskSection),
   done: z.number(),

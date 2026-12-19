@@ -177,22 +177,64 @@ export function parseSpec(raw: string): SpecDoc {
 
 const TASK_RE = /^\s*[-*]\s+\[( |x|X)\]\s+(.*)$/;
 
+/** Strips the common leading indentation and surrounding blank lines from a block. */
+function dedent(lines: string[]): string {
+  const indents = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)![0].length);
+  const cut = indents.length ? Math.min(...indents) : 0;
+  return lines.map((l) => l.slice(Math.min(cut, /^[ \t]*/.exec(l)![0].length))).join("\n").trim();
+}
+
+/**
+ * Parses a tasks.md checklist. Lines following a task that are indented (or directly continue
+ * it without a blank line) become that task's `detail`; any other non-task text in a section
+ * lands in the section's `notes`, so nothing is dropped.
+ */
 export function parseTasks(raw: string): TaskDoc {
-  const sections: TaskDoc["sections"] = [];
+  interface Draft { title: string; items: { text: string; done: boolean; detail: string[] }[]; notes: string[] }
+  const sections: Draft[] = [];
+  const section = () => {
+    if (sections.length === 0) sections.push({ title: "", items: [], notes: [] });
+    return sections.at(-1)!;
+  };
+  let item: Draft["items"][number] | null = null;
+  let blank = false;
   for (const line of toLines(raw)) {
     const h = heading(line, 2) ?? heading(line, 3);
     if (h !== null) {
-      sections.push({ title: h, items: [] });
+      sections.push({ title: h, items: [], notes: [] });
+      item = null;
       continue;
     }
     const match = line.fenced ? null : TASK_RE.exec(line.text);
-    if (!match) continue;
-    if (sections.length === 0) sections.push({ title: "", items: [] });
-    sections.at(-1)!.items.push({ text: match[2], done: match[1] !== " " });
+    if (match) {
+      item = { text: match[2], done: match[1] !== " ", detail: [] };
+      section().items.push(item);
+      blank = false;
+      continue;
+    }
+    if (!line.text.trim()) {
+      if (item) item.detail.push(line.text);
+      else if (sections.length) section().notes.push(line.text);
+      blank = true;
+      continue;
+    }
+    const indented = /^[ \t]/.test(line.text);
+    if (item && (indented || !blank || line.fenced)) {
+      item.detail.push(line.text);
+    } else {
+      item = null;
+      section().notes.push(line.text);
+    }
+    blank = false;
   }
-  const items = sections.flatMap((s) => s.items);
+  const out: TaskDoc["sections"] = sections.map((s) => ({
+    title: s.title,
+    items: s.items.map((i) => ({ text: i.text, done: i.done, detail: dedent(i.detail) })),
+    notes: dedent(s.notes),
+  }));
+  const items = out.flatMap((s) => s.items);
   return {
-    sections: sections.filter((s) => s.items.length > 0),
+    sections: out.filter((s) => s.items.length > 0 || s.notes),
     done: items.filter((i) => i.done).length,
     total: items.length,
     raw,
