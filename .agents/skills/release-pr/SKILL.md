@@ -139,7 +139,7 @@ This publishes text on a public repository outside this project, so show the dra
    Update for existing listing `framatsch/openspec-viewer` (`v<prev>` → `v<X.Y.Z>`).
    - <2–4 bullets from the changelog summary and entries, user perspective>
    - Data access: <only if it changed — new files read, commands run, network; reviewers check this against the review policy>
-   Screenshot: https://raw.githubusercontent.com/framatsch/paseo-openspec/<full sha>/assets/paseo-openspec.png
+   Screenshot: https://raw.githubusercontent.com/framatsch/paseo-openspec/<full sha>/assets/promo/01-hero.png
    ```
 
 4. Create it with the plugin name as title, then delete the temp file:

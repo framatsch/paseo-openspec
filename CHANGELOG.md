@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Configurable change actions let you start a Paseo agent directly from any change detail after confirming the agent profile, prompt, and target worktree or new branch. Multi-line tasks now render in full, detail titles have a copy button, and the plugin listing uses a new icon and synthetic preview slides instead of a private workspace screenshot.
+
 ### Added
 
 - [client] [shared] Change actions: buttons in the change detail start a Paseo agent in the change's worktree. Each action has a label, a Lucide icon, a prompt template (`{change}`, `{changeDir}`, `{cwd}`, `{tasksDone}`, `{tasksTotal}`), an agent profile (read from the daemon's `agentProfiles`), and a scope (active, archived, or all changes). A confirmation dialog lets you pick or change the profile and edit the prompt before anything starts, then opens the new agent. Actions are edited under *Settings → OpenSpec → Change actions*, with *Implement* (`/opsx:apply {change}`) and *Archive* (`/opsx:archive {change}`) as defaults. Buttons name their agent profile and show the filled prompt, profile, and run location in a floating card on hover (long-press on touch screens) that does not move the layout. The dialog offers profile cards with radio selection and model/mode tags, a monospace prompt field, a segmented *Run in* control, and a footer that says what is still missing before the agent can start. The icon is picked from a grid of curated Lucide icons instead of typed by name. Actions can be hidden without deleting them, and can run in the current worktree or in a new git worktree on a new branch (template such as `openspec/{change}`, editable in the dialog).
 - [client] Copy button next to the spec, change, and delta-spec titles in the detail view; copies the name to the clipboard, since titles cannot be selected in every client (for example the browser).
+- [assets] Plugin icon (`assets/icon.png`) declared in `paseo-plugin.json` and four English preview slides (`assets/promo/01-hero.png` through `04-graph-and-worktrees.png`) using synthetic sample data.
 
 ### Fixed
 
@@ -19,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [docs] Added the Paseo plugin registry submission step to the `release-helper` skill and documented direct releases on `main` (without a repository PR) as the default release flow.
+- [docs] Replaced the workspace screenshot (`assets/paseo-openspec.png`) in `paseo-plugin.json`, `README.md`, and the release skills with the synthetic preview slides, and updated `OVERVIEW.md` to document change actions and their data flow.
 
 ## [0.8.1] - 2026-12-14
 

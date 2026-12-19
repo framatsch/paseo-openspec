@@ -3,7 +3,7 @@
 Read-only browser for [OpenSpec](https://github.com/Fission-AI/OpenSpec) specs and changes,
 as a native [Paseo](https://paseo.sh) plugin (desktop, web, iOS, Android).
 
-![OpenSpec Viewer](assets/paseo-openspec.png)
+![OpenSpec Viewer](assets/promo/01-hero.png)
 
 ## Features
 
